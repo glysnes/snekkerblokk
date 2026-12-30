@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "f21615d", "label": "24.10.2026 17:00"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "0e8bc58", "label": "30.12.2026 12:29"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -158,6 +158,8 @@ select.ctl{padding-right:6px}
 
 .facts{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0}
 .facts dt{color:var(--chrome-muted);font-size:14px}
+.facts dd small,table.cut td.names small{color:var(--chrome-muted);font-size:12px}
+.parts-box .menu-toggle{width:100%;margin:0 0 10px;padding:8px 0}
 .facts dd{margin:0;font-family:var(--font-num);font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
 .facts dd.saw{color:var(--angle);font-weight:600}
 .joints{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -1036,6 +1038,7 @@ function render(target = ctx, W0, H0, opts = {}) {
   const pairNo = new Map(); let pn = 0;
   for (const c of doc.cons) if (c.type === 'par' || c.type === 'perp' || c.type === 'eq') pairNo.set(c.id, ++pn);
   for (const l of doc.lines) if (vis('line', l.id)) { drawLineLabel(g, l); drawGlyphs(g, l, pairNo); }
+  drawRunDims(g);
   for (const c of doc.cons) if ((c.type === 'pdist' || c.type === 'ppdist') && labelVisible('d:' + c.id)) drawDim(g, c);
   for (const p of doc.pins) if (vis(p.type, p.id) && !(settings.tool === 'measure' && measure && p.type === measure.type && p.id === measure.id && !opts.export)) drawMeasure(g, p, false);
   if (settings.tool === 'measure' && !opts.export) { if (measure2) drawMeasureDistance(g); else if (measure && measure.type === 'point') glowEnt(g, measure); else drawMeasure(g); }
@@ -1203,6 +1206,45 @@ function drawLineLabel(g, l) {
   if (!isAxis(t) || angLocked) parts.push({ text: fmtAng(t), color: col, filled: angLocked, outline: on, hit: { kind: 'ang', line: l.id } });
   drawParts(g, G.x, G.y, G.ang, parts, 'l:' + l.id);
 }
+// rette løp: en mållinje utenfor tegningen med samlet lengde, og merker der hver del slutter
+const RUN_OFF = 44;
+function visibleRuns() {
+  if (settings.joinRuns === false) return [];
+  return straightRuns(doc.lines.filter(l => !l.aux)).filter(r => r.length > 1 && r.every(l => vis('line', l.id)));
+}
+function drawRunDims(g) {
+  const runs = visibleRuns(); if (!runs.length) return;
+  const B = bounds(), cx = (B.x0 + B.x1) / 2, cy = (B.y0 + B.y1) / 2;
+  for (const r of runs) {
+    // endene av løpet og skjøtene i rekkefølge langs streken
+    const ps = r.flatMap(l => [P(l.a), P(l.b)]);
+    const a0 = P(r[0].a), b0 = P(r[0].b), L0 = Math.hypot(b0.x - a0.x, b0.y - a0.y), ux = (b0.x - a0.x) / L0, uy = (b0.y - a0.y) / L0;
+    const ts = ps.map(p => (p.x - a0.x) * ux + (p.y - a0.y) * uy).sort((x, y) => x - y);
+    const t0 = ts[0], t1 = ts[ts.length - 1];
+    const marks = ts.filter((t, i) => i === 0 || t - ts[i - 1] > RUN_EPS);
+    // legg målet på siden som vender bort fra midten av tegningen
+    let nx = -uy, ny = ux;
+    const mx = a0.x + ux * (t0 + t1) / 2, my = a0.y + uy * (t0 + t1) / 2;
+    if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+    const at = t => toS({ x: a0.x + ux * t, y: a0.y + uy * t });
+    const s0 = at(t0), s1 = at(t1), sd = Math.hypot(s1.x - s0.x, s1.y - s0.y) || 1;
+    let qx = -(s1.y - s0.y) / sd, qy = (s1.x - s0.x) / sd;
+    const sm = toS({ x: mx + nx, y: my + ny }), sc = toS({ x: mx, y: my });
+    if ((sm.x - sc.x) * qx + (sm.y - sc.y) * qy < 0) { qx = -qx; qy = -qy; }
+    const off = p => ({ x: p.x + qx * RUN_OFF, y: p.y + qy * RUN_OFF });
+    g.save(); g.strokeStyle = C.measure; g.lineWidth = 1;
+    g.setLineDash([2, 3]); g.globalAlpha = .6;
+    for (const t of [t0, t1]) { const p = at(t); line(g, { x: p.x + qx * 6, y: p.y + qy * 6 }, { x: p.x + qx * (RUN_OFF + 6), y: p.y + qy * (RUN_OFF + 6) }); }
+    g.setLineDash([]); g.globalAlpha = 1;
+    line(g, off(s0), off(s1));
+    for (const t of marks) { const p = off(at(t)), e = t === t0 || t === t1 ? 6 : 4; line(g, { x: p.x - qx * e, y: p.y - qy * e }, { x: p.x + qx * e, y: p.y + qy * e }); }
+    g.restore();
+    let ang = Math.atan2(s1.y - s0.y, s1.x - s0.x);
+    if (ang > Math.PI / 2) ang -= Math.PI; if (ang <= -Math.PI / 2) ang += Math.PI;
+    const c = off({ x: (s0.x + s1.x) / 2, y: (s0.y + s1.y) / 2 });
+    drawParts(g, c.x, c.y, ang, [{ text: r.map(l => l.name).join('+'), color: C['ink-soft'] }, { text: fmtLen(runLen(r)), color: C.measure, outline: true }]);
+  }
+}
 function drawGlyphs(g, l, pairNo) {
   const glyphs = [];
   for (const c of doc.cons) {
@@ -1300,6 +1342,7 @@ function labelVisible(key) {
 function boundsWithLabels(z) {
   const B = bounds(); if (!B) return null;
   const mx = 55 / (PX_PER_CM * z), my = 16 / (PX_PER_CM * z);
+  if (visibleRuns().length) { const e = (RUN_OFF + 16) / (PX_PER_CM * z); B.x0 -= e; B.x1 += e; B.y0 -= e; B.y1 += e; }
   for (const key in doc.labelOffs) {
     if (printOnly && !labelVisible(key)) continue;
     const a = labelAnchor(key); if (!a) continue;
@@ -1970,6 +2013,11 @@ function mirrorAcross(lineId) {
   cleanup(); commit(before);
   toast(`Mirrored across ${ml.name}.`);
 }
+function selLinesHTML() {
+  const ls = multi.filter(m => m.type === 'line').map(m => lineById(m.id)).filter(Boolean);
+  if (ls.length < 2) return '';
+  return `<dl class="facts"><dt>${ls.length} lines in total</dt><dd>${fmtLen(ls.reduce((s, l) => s + lenOf(l), 0))}</dd></dl>${runsHTML(ls)}`;
+}
 function multiHTML() {
   const n = multi.length;
   const clip = clipboard ? '' : ' disabled';
@@ -1983,6 +2031,7 @@ function multiHTML() {
       <button type="button" class="rule" data-act="mclear">Clear selection</button>
       ${multi.some(m => m.type !== 'stroke') ? `<button type="button" class="rule" data-act="guide" aria-pressed="${guideTargets().length > 0 && guideTargets().every(o => o.aux)}"><b>┄</b>Guide</button>` : ''}
     </div>
+    ${selLinesHTML()}
     <h4>Mirror</h4>
     <div class="rules">
       <button type="button" class="rule" data-act="mirror">Mirror across line …</button>
@@ -2468,6 +2517,7 @@ function selHTML() {
       <label class="field"><span>Angle from horizontal</span><span class="inbox"><input id="inAng" inputmode="decimal" value="${inputAng(t)}"><em>°</em></span>
         <button type="button" class="lock" data-lock="ang" aria-pressed="${has('ang')}" aria-label="Lock angle">${LOCK_SVG}</button></label>
       ${facts}
+      ${runFact(l)}
       <h4>Constraints</h4>
       <div class="rules">
         ${ruleBtn('h', 'Horizontal', has('h'))}${ruleBtn('v', 'Vertical', has('v'))}
@@ -2513,26 +2563,73 @@ function selHTML() {
     <div class="rules">${ruleBtn('fix', 'Lock position', isFixed(pid))}${ruleBtn('mid', 'Midpoint of …')}${ruleBtn('online', 'On line …')}${ruleBtn('pdist', 'Distance to line …', false, '↔')}${ruleBtn('ppdist', 'Distance to point …', false, '↔')}</div>
     ${rulesList(pc)}`;
 }
+function runFact(l) {
+  if (l.aux) return '';
+  const r = straightRuns(doc.lines.filter(o => !o.aux)).find(r => r.includes(l));
+  if (!r || r.length < 2) return '';
+  return `<dl class="facts"><dt>Straight run ${r.map(o => esc(o.name)).join('+')}</dt><dd>${fmtLen(runLen(r))}<br><small>${runParts(r)}</small></dd></dl>`;
+}
 function shapesHTML() {
   const rows = doc.arcs.filter(A => !A.aux).map(A => { const G = arcGeom(A); return `<tr><td class="n">${esc(A.name)}</td><td>Arc</td><td class="l">R ${fmtLen(G.r)}</td><td class="l">span ${fmtLen(G.chord)}<br>rise ${fmtLen(G.sag)}</td></tr>`; })
     .concat(doc.circles.filter(c => !c.aux).map(c => `<tr><td class="n">${esc(c.name)}</td><td>Circle</td><td class="l">Ø ${fmtLen(2 * c.r)}</td><td></td></tr>`));
   return rows.length ? `<table class="cut" style="margin-top:12px"><thead><tr><th></th><th>Shape</th><th>Size</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>` : '';
 }
+/* ---------- rette løp: streker som fortsetter rett inn i hverandre blir én kuttlengde ---------- */
+const RUN_EPS = 0.05;
+function straightRuns(lines) {
+  const ends = [];
+  for (const l of lines) {
+    const a = P(l.a), b = P(l.b), L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 1e-6) continue;
+    const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+    ends.push({ l, p: a, dx: ux, dy: uy }, { l, p: b, dx: -ux, dy: -uy });
+  }
+  // en ende kan skjøtes når nøyaktig én strek fortsetter rett videre der, og ingen annen strek går samme vei (dobbeltstreker)
+  const partner = e => {
+    const here = ends.filter(f => f !== e && f.l !== e.l && Math.hypot(f.p.x - e.p.x, f.p.y - e.p.y) < RUN_EPS);
+    if (here.some(f => f.dx * e.dx + f.dy * e.dy > 0.9999)) return null;
+    const opp = here.filter(f => f.dx * e.dx + f.dy * e.dy < -0.9999);
+    return opp.length === 1 ? opp[0] : null;
+  };
+  const nb = new Map(lines.map(l => [l.id, []]));
+  for (const e of ends) { const f = partner(e); if (f && partner(f) === e) nb.get(e.l.id).push(f.l); }
+  const runs = [], seen = new Set();
+  const walk = start => {
+    const run = []; let cur = start, prev = null;
+    while (cur && !seen.has(cur.id)) { seen.add(cur.id); run.push(cur); const nx = nb.get(cur.id).find(o => o !== prev && !seen.has(o.id)); prev = cur; cur = nx; }
+    return run;
+  };
+  for (const l of lines) if (!seen.has(l.id) && nb.get(l.id).length < 2) runs.push(walk(l));
+  for (const l of lines) if (!seen.has(l.id)) runs.push(walk(l));
+  return runs;
+}
+const runLen = r => r.reduce((s, l) => s + lenOf(l), 0);
+const runParts = r => r.map(l => lenNum(lenOf(l))).join(' + ');
+function runsHTML(lines) {
+  const runs = straightRuns(lines).filter(r => r.length > 1);
+  if (!runs.length) return '';
+  return `<dl class="facts">${runs.map(r => `<dt>${r.map(l => esc(l.name)).join('+')}</dt><dd>${fmtLen(runLen(r))}<br><small>${runParts(r)}</small></dd>`).join('')}</dl>`;
+}
 function cutHTML() {
   const lines = doc.lines.filter(l => !l.aux);
   if (!lines.length) return (doc.arcs.some(A => !A.aux) || doc.circles.some(c => !c.aux)) ? shapesHTML() : '<p class="hint">Draw lines with the Pencil and their lengths show up here.</p>';
+  const join = settings.joinRuns !== false;
+  const runs = join ? straightRuns(lines) : lines.map(l => [l]);
+  const joined = runs.some(r => r.length > 1);
   const groups = new Map();
   let total = 0;
-  for (const l of lines) {
-    const L = lenOf(l), t = acuteAng(l); total += L;
+  for (const r of runs) {
+    const L = runLen(r), t = acuteAng(r[0]); total += L;
     const key = fmtLen(L) + '|' + (isAxis(t) ? '' : fmtAng(t));
     if (!groups.has(key)) groups.set(key, { L, t, names: [] });
-    groups.get(key).names.push(l.name);
+    groups.get(key).names.push(r.length > 1 ? `${r.map(l => esc(l.name)).join('+')}<br><small>${runParts(r)}</small>` : esc(r[0].name));
   }
   const rows = [...groups.values()].sort((a, b) => b.L - a.L).map(g =>
-    `<tr><td class="n">${g.names.length}×</td><td class="l">${fmtLen(g.L)}</td><td class="a">${isAxis(g.t) ? '' : fmtAng(g.t)}</td><td class="names">${g.names.map(esc).join(' ')}</td></tr>`).join('');
-  return `<table class="cut"><thead><tr><th>Qty</th><th>Length</th><th>Angle</th><th>Lines</th></tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><td colspan="4">Total ${nf1.format(Math.round(total) / 100)} m of material, ${lines.length} lines</td></tr></tfoot></table>${shapesHTML()}`;
+    `<tr><td class="n">${g.names.length}×</td><td class="l">${fmtLen(g.L)}</td><td class="a">${isAxis(g.t) ? '' : fmtAng(g.t)}</td><td class="names">${g.names.join(' ')}</td></tr>`).join('');
+  const count = join && joined ? `${runs.length} pieces from ${lines.length} lines` : `${lines.length} lines`;
+  return `<button class="menu-toggle" type="button" data-act="joinruns" aria-pressed="${join}"><span><b>Join straight runs</b><small>Lines that continue straight into each other count as one length, for example a sheet you will bend along guide lines</small></span><i></i></button>
+    <table class="cut"><thead><tr><th>Qty</th><th>Length</th><th>Angle</th><th>Lines</th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td colspan="4">Total ${nf1.format(Math.round(total) / 100)} m of material, ${count}</td></tr></tfoot></table>${shapesHTML()}`;
 }
 function updatePanel() {
   const ae = document.activeElement;
@@ -2658,6 +2755,11 @@ function setPanel() { requestRender(true); }
 const panelWanted = () => !!(sel || pick || multi.length || settings.tool === 'select' || (settings.tool === 'measure' && measure));
 $('#panelClose').addEventListener('click', () => { sel = null; measure = null; if (pick) endPick(); requestRender(true); });
 $('#partsBtn').addEventListener('click', () => { toggleMenu($('#partsBtn'), $('#partsMenu')); if (!$('#partsMenu').hidden) cutBox.innerHTML = statusHTML() + cutHTML(); });
+cutBox.addEventListener('click', e => {
+  if (!e.target.closest('[data-act="joinruns"]')) return;
+  settings.joinRuns = settings.joinRuns === false; scheduleSave();
+  cutBox.innerHTML = statusHTML() + cutHTML();
+});
 $('#helpBtn').addEventListener('click', () => { closeMenus(); $('#helpOverlay').hidden = false; });
 $('#helpClose').addEventListener('click', () => { $('#helpOverlay').hidden = true; });
 
