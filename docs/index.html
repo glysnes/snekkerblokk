@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "e7b7dfd", "label": "30.12.2026 14:14"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "b784737", "label": "30.12.2026 15:05"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1043,6 +1043,8 @@ function render(target = ctx, W0, H0, opts = {}) {
       if (!opts.export) { g.beginPath(); g.arc(m.x, m.y, 6, 0, Math.PI * 2); g.fillStyle = C.paper; g.fill(); g.strokeStyle = on ? C.select : C.ink; g.lineWidth = 2; g.stroke(); }
     }
   }
+  // på utskrift samles merkelappene og plasseres til slutt, så de ikke dekker hverandre
+  if (opts.export) { labelQueue = []; runDimSegs = []; }
   for (const id in doc.points) if (visPt(id)) drawJoint(g, id);
   const pairNo = new Map(); let pn = 0;
   for (const c of doc.cons) if (c.type === 'par' || c.type === 'perp' || c.type === 'eq') pairNo.set(c.id, ++pn);
@@ -1090,6 +1092,7 @@ function render(target = ctx, W0, H0, opts = {}) {
     if (big || on) { g.fillStyle = on ? C.select : C.paper; g.fill(); g.strokeStyle = on ? C.select : C.ink; g.lineWidth = 2; g.stroke(); }
     else { g.fillStyle = C.ink; g.fill(); }
   }
+  if (labelQueue) { const q = labelQueue; labelQueue = null; placeLabels(g, q, W, H); }
   if (opts.export) return;
   if (action && action.type === 'line') {
     const a = toS(action.start), b = toS(action.end), S0 = action.start, S1 = action.end;
@@ -1151,6 +1154,7 @@ function drawGrid(g, W, H) {
 // tegner en rad med små merkelapper; låste mål får fylt bakgrunn
 // key: navnet på merkelappen, så den kan dras til et annet sted (lagres i doc.labelOffs)
 function drawParts(g, cx, cy, rot, parts, key) {
+  if (labelQueue) { labelQueue.push({ cx, cy, rot, parts, key }); return; }
   const off = key && doc.labelOffs[key];
   if (off) {
     const ax = cx, ay = cy;
@@ -1178,6 +1182,82 @@ function drawParts(g, cx, cy, rot, parts, key) {
     x += w + gap;
   });
   g.restore();
+}
+/* ---------- plassering av merkelapper på utskrift ---------- */
+// en merkelapp som havner oppå en annen, en strek eller en tekst, flyttes til nærmeste ledige plass,
+// med en tynn strek tilbake dit den hørte hjemme. Mål du har dratt selv, står der du satte dem.
+let labelQueue = null, runDimSegs = [];
+function labelSize(g, parts) {
+  g.save(); g.font = FONT; const w = parts.reduce((a, p) => a + g.measureText(p.text).width + 10, 0) + 3 * (parts.length - 1); g.restore();
+  return { w, h: 18 };
+}
+const boxesHit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+function segHitsBox(p, q, B) {
+  // Liang–Barsky: går streken p–q gjennom boksen?
+  let t0 = 0, t1 = 1; const dx = q.x - p.x, dy = q.y - p.y;
+  for (const [pp, qq] of [[-dx, p.x - B.x0], [dx, B.x1 - p.x], [-dy, p.y - B.y0], [dy, B.y1 - p.y]]) {
+    if (Math.abs(pp) < 1e-9) { if (qq < 0) return false; continue; }
+    const r = qq / pp;
+    if (pp < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return true;
+}
+function placeLabels(g, queue, W, H) {
+  const segs = [...runDimSegs];
+  for (const l of doc.lines) if (vis('line', l.id)) segs.push([toS(P(l.a)), toS(P(l.b))]);
+  const placed = [];
+  for (const n of doc.notes) {
+    if (!vis('note', n.id)) continue;
+    const G = noteGeom(n);
+    placed.push({ x0: G.c.x - G.hw, x1: G.c.x + G.hw, y0: G.c.y - G.hh, y1: G.c.y + G.hh });
+    for (const tp of G.tips) { const s0 = noteTail(G, tp); if (s0) segs.push([s0, tp]); }
+  }
+  for (const id in doc.points) if (visPt(id)) { const s0 = toS(P(id)); placed.push({ x0: s0.x - 4, x1: s0.x + 4, y0: s0.y - 4, y1: s0.y + 4 }); }
+  const prio = L => { const h = L.parts.find(p => p.hit); const kind = h && h.hit.kind;
+    return L.fixed ? 0 : kind === 'len' || kind === 'dia' || kind === 'rad' || kind === 'dim' ? 1 : kind === 'joint' || kind === 'ang' ? 3 : 2; };
+  const items = queue.map(L => {
+    const off = L.key && doc.labelOffs[L.key];
+    return { ...L, fixed: !!off || (L.key || '').startsWith('run:'), x: L.cx + (off ? off.x * k() : 0), y: L.cy + (off ? off.y * k() : 0), ...labelSize(g, L.parts) };
+  });
+  items.sort((a, b) => prio(a) - prio(b));
+  const boxAt = (L, x, y) => {
+    const c = Math.abs(Math.cos(L.rot)), sn = Math.abs(Math.sin(L.rot));
+    const hw = c * L.w / 2 + sn * L.h / 2 + 2, hh = sn * L.w / 2 + c * L.h / 2 + 2;
+    return { x0: x - hw, x1: x + hw, y0: y - hh, y1: y + hh };
+  };
+  const free = B => B.x0 >= 0 && B.y0 >= 0 && B.x1 <= W && B.y1 <= H && !placed.some(o => boxesHit(o, B)) && !segs.some(([p, q]) => segHitsBox(p, q, B));
+  const DIRS = 24, leaders = [];
+  const segsCross = (p, q, r, s2) => {
+    const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    return d(p, q, r) * d(p, q, s2) < 0 && d(r, s2, p) * d(r, s2, q) < 0;
+  };
+  for (const L of items) {
+    let x = L.x, y = L.y, B = boxAt(L, x, y), moved = false;
+    if (!L.fixed && !free(B)) {
+      // nærmeste ledige plass der streken tilbake ikke krysser andre streker; ellers den med færrest kryss
+      let best = null;
+      for (const d of [14, 24, 36, 50, 66, 84, 104, 128, 156, 190]) {
+        for (let i = 0; i < DIRS; i++) {
+          const a = i * 2 * Math.PI / DIRS, nx = L.x + Math.cos(a) * d, ny = L.y + Math.sin(a) * d, nb = boxAt(L, nx, ny);
+          if (!free(nb)) continue;
+          const o = { x: L.x, y: L.y }, c = { x: nx, y: ny };
+          const cross = segs.filter(([p, q]) => segsCross(o, c, p, q)).length + leaders.filter(([p, q]) => segsCross(o, c, p, q)).length;
+          const score = d + cross * 70;
+          if (!best || score < best.score) best = { score, nx, ny, nb, cross };
+        }
+        if (best && best.cross === 0) break;
+      }
+      if (best) { x = best.nx; y = best.ny; B = best.nb; moved = true; leaders.push([{ x: L.x, y: L.y }, { x, y }]); }
+    }
+    placed.push(B);
+    if (moved) {
+      // tynn strek fra der merkelappen hørte hjemme til kanten av den nye plassen
+      const dx = L.x - x, dy = L.y - y, t = Math.min((B.x1 - B.x0) / 2 / Math.max(Math.abs(dx), 1e-9), (B.y1 - B.y0) / 2 / Math.max(Math.abs(dy), 1e-9), 1);
+      g.save(); g.strokeStyle = C['ink-soft']; g.lineWidth = 0.8; line(g, { x: L.x, y: L.y }, { x: x + dx * t, y: y + dy * t });
+      g.beginPath(); g.arc(L.x, L.y, 1.6, 0, Math.PI * 2); g.fillStyle = C['ink-soft']; g.fill(); g.restore();
+    }
+    if (L.fixed) drawParts(g, L.cx, L.cy, L.rot, L.parts, L.key); else drawParts(g, x, y, L.rot, L.parts, null);
+  }
 }
 // målsetting: stiplet linje fra punktet til streken (eller punktet) med låst mål på midten
 function drawDim(g, c) {
@@ -1331,12 +1411,13 @@ function drawRunDims(g) {
     for (const t of [t0, t1]) { const p = at(t); line(g, { x: p.x + qx * 6, y: p.y + qy * 6 }, { x: p.x + qx * (RUN_OFF + 6), y: p.y + qy * (RUN_OFF + 6) }); }
     g.setLineDash([]); g.globalAlpha = 1;
     line(g, off(s0), off(s1));
+    if (labelQueue) runDimSegs.push([off(s0), off(s1)]);
     for (const t of marks) { const p = off(at(t)), e = t === t0 || t === t1 ? 6 : 4; line(g, { x: p.x - qx * e, y: p.y - qy * e }, { x: p.x + qx * e, y: p.y + qy * e }); }
     g.restore();
     let ang = Math.atan2(s1.y - s0.y, s1.x - s0.x);
     if (ang > Math.PI / 2) ang -= Math.PI; if (ang <= -Math.PI / 2) ang += Math.PI;
     const c = off({ x: (s0.x + s1.x) / 2, y: (s0.y + s1.y) / 2 });
-    drawParts(g, c.x, c.y, ang, [{ text: r.map(l => l.name).join('+'), color: C['ink-soft'] }, { text: fmtLen(runLen(r)), color: C.measure, outline: true }]);
+    drawParts(g, c.x, c.y, ang, [{ text: r.map(l => l.name).join('+'), color: C['ink-soft'] }, { text: fmtLen(runLen(r)), color: C.measure, outline: true }], 'run:' + r[0].id);
   }
 }
 function drawGlyphs(g, l, pairNo) {
@@ -3078,7 +3159,7 @@ function buildPrintPage(sheetTitle, sub = '') {
   let scaleN = null;
   if (F) {
     const fit = 10 * mm / (PX_PER_CM * S * F.z);
-    scaleN = [1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(r => r >= fit - 1e-6) || Math.ceil(fit);
+    scaleN = [1, 2, 2.5, 3, 4, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(r => r >= fit - 1e-6) || Math.ceil(fit);
     F.z = zFor(scaleN);
   }
   if (F) {
