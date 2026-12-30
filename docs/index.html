@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "5e484f8", "label": "30.12.2026 15:28"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "e88ad34", "label": "30.12.2026 15:32"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1251,12 +1251,12 @@ function placeLabels(g, queue, W, H) {
           // en strek gjennom et annet tall er verre enn en gjennom en strek
           const thru = placed.filter(P0 => P0.x1 - P0.x0 > 10 && segHitsBox(o, c, { x0: P0.x0 + 2, x1: P0.x1 - 2, y0: P0.y0 + 2, y1: P0.y1 - 2 })).length;
           const cross2 = cross + thru;
-          const score = d + cross * 60 + thru * 120;
+          const score = d + cross * 60 + thru * 2000;
           if (!best || score < best.score) best = { score, nx, ny, nb, cross: cross2 };
         }
         if (best && best.cross === 0) break;
       }
-      if (best) { x = best.nx; y = best.ny; B = best.nb; moved = true; leaders.push([L.anchor || { x: L.x, y: L.y }, { x, y }]); }
+      if (best) { x = best.nx; y = best.ny; B = best.nb; moved = true; const ld = [L.anchor || { x: L.x, y: L.y }, { x, y }]; leaders.push(ld); segs.push(ld); }
     }
     placed.push(B);
     if (moved) {
