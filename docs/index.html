@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "b901974", "label": "30.12.2026 15:08"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "e1138fa", "label": "30.12.2026 15:13"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1236,10 +1236,11 @@ function placeLabels(g, queue, W, H) {
     let x = L.x, y = L.y, B = boxAt(L, x, y), moved = false;
     if (!L.fixed && !free(B)) {
       // nærmeste ledige plass der streken tilbake ikke krysser andre streker; ellers den med færrest kryss
-      let best = null;
+      let best = null; const flat = { ...L, rot: 0 };
       for (const d of [14, 24, 36, 50, 66, 84, 104, 128, 156, 190]) {
         for (let i = 0; i < DIRS; i++) {
-          const a = i * 2 * Math.PI / DIRS, nx = L.x + Math.cos(a) * d, ny = L.y + Math.sin(a) * d, nb = boxAt(L, nx, ny);
+          // en flyttet merkelapp legges vannrett: den tar mindre plass og kan ligge nærmere
+          const a = i * 2 * Math.PI / DIRS, nx = L.x + Math.cos(a) * d, ny = L.y + Math.sin(a) * d, nb = boxAt(flat, nx, ny);
           if (!free(nb)) continue;
           const o = L.anchor || { x: L.x, y: L.y }, c = { x: nx, y: ny };
           const cross = segs.filter(([p, q]) => segsCross(o, c, p, q)).length + leaders.filter(([p, q]) => segsCross(o, c, p, q)).length;
@@ -1262,7 +1263,7 @@ function placeLabels(g, queue, W, H) {
       g.save(); g.strokeStyle = C['ink-soft']; g.lineWidth = 0.8; line(g, o, { x: x + dx * t, y: y + dy * t });
       g.beginPath(); g.arc(o.x, o.y, 2, 0, Math.PI * 2); g.fillStyle = C['ink-soft']; g.fill(); g.restore();
     }
-    if (L.fixed) drawParts(g, L.cx, L.cy, L.rot, L.parts, L.key); else drawParts(g, x, y, L.rot, L.parts, null);
+    if (L.fixed) drawParts(g, L.cx, L.cy, L.rot, L.parts, L.key); else drawParts(g, x, y, moved ? 0 : L.rot, L.parts, null);
   }
 }
 // målsetting: stiplet linje fra punktet til streken (eller punktet) med låst mål på midten
@@ -2986,8 +2987,14 @@ $('#ruteSel').addEventListener('change', e => { doc.rute = +e.target.value; sche
 $('#fitBtn').addEventListener('click', fitView);
 // panelet til høyre vises bare når noe er valgt eller målt
 function setPanel() { requestRender(true); }
-const panelWanted = () => !!(sel || pick || multi.length || settings.tool === 'select' || (settings.tool === 'measure' && measure));
-$('#panelClose').addEventListener('click', () => { sel = null; measure = null; if (pick) endPick(); requestRender(true); });
+// lukket med krysset: panelet holder seg borte til du velger noe annet (eller bytter verktøy)
+let panelShut = null;
+const panelKey = () => JSON.stringify([sel, multi.map(m => m.type + m.id), measure && [measure.type, measure.id], measure2 && [measure2.type, measure2.id], !!pick, settings.tool]);
+const panelWanted = () => {
+  if (panelShut !== null) { if (panelKey() === panelShut && !pick) return false; panelShut = null; }
+  return !!(sel || pick || multi.length || settings.tool === 'select' || (settings.tool === 'measure' && measure));
+};
+$('#panelClose').addEventListener('click', () => { sel = null; measure = null; measure2 = null; if (pick) endPick(); panelShut = panelKey(); requestRender(true); });
 $('#partsBtn').addEventListener('click', () => { toggleMenu($('#partsBtn'), $('#partsMenu')); if (!$('#partsMenu').hidden) cutBox.innerHTML = statusHTML() + cutHTML(); });
 cutBox.addEventListener('click', e => {
   if (!e.target.closest('[data-act="joinruns"]')) return;
