@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "1fb850a", "label": "30.12.2026 13:23"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "2d449c3", "label": "30.12.2026 13:30"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -216,6 +216,10 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
 .overlay{position:fixed;inset:0;z-index:20;background:rgb(0 0 0 / .55);display:flex;align-items:center;justify-content:center;
   padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 16px) max(16px,env(safe-area-inset-left,0px))}
 .overlay .box{background:var(--chrome);border-radius:14px;padding:16px;max-width:min(900px,100%);max-height:100%;display:flex;flex-direction:column;gap:12px}
+.pages{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;justify-content:center;min-height:0}
+.pages.many{justify-content:flex-start}
+.pages img{scroll-snap-align:center;flex:none;max-width:100%}
+#pageCount:empty{display:none}
 .overlay img{max-width:100%;max-height:65vh;border:1px solid var(--chrome-line);border-radius:8px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;background:var(--paper)}
 .overlay .row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .overlay img{box-shadow:0 4px 16px rgb(0 0 0 / .25);align-self:center;width:auto;height:auto;object-fit:contain;min-height:0}
@@ -371,12 +375,12 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
     <div class="row"><strong>Print on A4</strong><button class="ctl" type="button" id="imgClose">Close</button></div>
     <div class="print-opts">
       <label class="menu-field"><span>Title on the sheet</span><input id="printTitle" spellcheck="false" autocomplete="off"></label>
-      <div class="rules" id="printScope"><button type="button" class="rule" data-scope="sel">Selection</button><button type="button" class="rule" data-scope="all">Whole drawing</button></div>
+      <div class="rules" id="printScope"><button type="button" class="rule" data-scope="parts">One sheet per part</button><button type="button" class="rule" data-scope="sel">Selection</button><button type="button" class="rule" data-scope="all">Whole drawing</button></div>
       <button type="button" class="rule" id="printGuides" aria-pressed="true"><b>┄</b>Show guides</button>
     </div>
-    <img id="imgOut" alt="Preview of the A4 sheet">
+    <div id="imgPages" class="pages"></div><p class="hint" id="pageCount"></p>
     <div class="row">
-      <p class="hint">On iPad: tap Save PDF and choose Print or Save to Files. If you selected something with Select first, you can print just that on its own sheet.</p>
+      <p class="hint">On iPad: tap Save PDF and choose Print or Save to Files. One sheet per part gives each separate part its own sheet at a larger scale; parts that are the same or mirrored are printed once, with how many to make. If you selected something with Select first, you can print just that.</p>
       <div class="group"><button class="ctl" type="button" id="savePng">Save image</button><button class="ctl primary" type="button" id="savePdf">Save PDF</button></div>
     </div>
   </div>
@@ -2069,6 +2073,7 @@ function selectionBox(items) {
   for (const m of items) {
     if (m.type === 'circle') { const c = circById(m.id), ce = P(c.c); xs.push(ce.x - c.r, ce.x + c.r); ys.push(ce.y - c.r, ce.y + c.r); }
     if (m.type === 'stroke') strokeById(m.id).pts.forEach(p => { xs.push(p.x); ys.push(p.y); });
+    if (m.type === 'note') { const n = noteById(m.id); if (n) [n, ...(n.tips || [])].forEach(p => { xs.push(p.x); ys.push(p.y); }); }
   }
   return xs.length ? { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) } : null;
 }
@@ -3028,19 +3033,19 @@ function drawLogo(g, x, y, s) {
   g.strokeStyle = '#5ddfbd'; g.beginPath(); g.moveTo(...P2(24, 48)); g.lineTo(...P2(50, 24)); g.stroke();
   g.restore();
 }
-function makePrintPage(only = null, sheetTitle = null, guides = true) {
+function makePrintPage(only = null, sheetTitle = null, guides = true, sub = '') {
   let items = only && only.length ? only : null;
   if (!guides) {
     // uten hjelpelinjer: alt (eller utvalget) unntatt streker, sirkler og buer som er hjelpelinjer
     const all = items || [...doc.lines.map(o => ({ type: 'line', id: o.id })), ...doc.circles.map(o => ({ type: 'circle', id: o.id })),
-      ...doc.arcs.map(o => ({ type: 'arc', id: o.id })), ...doc.strokes.map(o => ({ type: 'stroke', id: o.id }))];
+      ...doc.arcs.map(o => ({ type: 'arc', id: o.id })), ...doc.strokes.map(o => ({ type: 'stroke', id: o.id })), ...doc.notes.map(o => ({ type: 'note', id: o.id }))];
     items = all.filter(m => !(({ line: lineById, circle: circById, arc: arcById })[m.type]?.(m.id) || {}).aux);
   }
   printOnly = items ? new Set(items.map(m => m.type + ':' + m.id)) : null;
   printPts = items ? new Set(items.flatMap(entityPoints)) : null;
-  try { return buildPrintPage(sheetTitle); } finally { printOnly = null; printPts = null; }
+  try { return buildPrintPage(sheetTitle, sub); } finally { printOnly = null; printPts = null; }
 }
-function buildPrintPage(sheetTitle) {
+function buildPrintPage(sheetTitle, sub = '') {
   const B0 = bounds(), Bl = B0 && boundsWithLabels(1), landscape = !Bl || (Bl.x1 - Bl.x0) >= (Bl.y1 - Bl.y0);
   const mm = 200 / 25.4, PW = Math.round((landscape ? 297 : 210) * mm), PH = Math.round((landscape ? 210 : 297) * mm);
   const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
@@ -3062,6 +3067,7 @@ function buildPrintPage(sheetTitle) {
   while (g.measureText(title).width > maxW && title.length > 4) title = title.slice(0, -2);
   if (title !== fullTitle) title += '…';
   g.fillText(title, tx, M + 11.5 * mm);
+  if (sub) { g.fillStyle = C.angle; g.font = `600 ${3.6 * mm}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`; g.fillText(sub, tx, M + 17 * mm); }
   // innhold i rammen
   const fx = M, fy = M + headH, fw = PW - 2 * M, fh = PH - M - fy, rad = 5 * mm, S = 2.4;
   const cw = fw / S, ch = fh / S, pad = 40;
@@ -3087,41 +3093,126 @@ function buildPrintPage(sheetTitle) {
   return { cv, landscape };
 }
 // en enkel PDF med ett A4-ark der hele siden er ett JPEG-bilde
-function pdfFromJpeg(bytes, iw, ih, landscape) {
-  const pw = landscape ? 841.89 : 595.28, ph = landscape ? 595.28 : 841.89;
+// en PDF med ett A4-ark per side, der hvert ark er ett JPEG-bilde
+function pdfFromJpegs(pages) {
   const enc = new TextEncoder(), parts = [], offs = [];
   let len = 0;
   const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
   const obj = (n, body) => { offs[n] = len; add(`${n} 0 obj\n${body}\nendobj\n`); };
   add('%PDF-1.4\n%âãÏÓ\n');
+  const N = 3 + 3 * pages.length;
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
-  offs[4] = len;
-  add(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`);
-  add(bytes); add('\nendstream\nendobj\n');
-  const content = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
-  obj(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  obj(2, `<< /Type /Pages /Kids [${pages.map((_, i) => `${3 + 3 * i} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+  pages.forEach(({ bytes, iw, ih, landscape }, i) => {
+    const pw = landscape ? 841.89 : 595.28, ph = landscape ? 595.28 : 841.89, o = 3 + 3 * i;
+    obj(o, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${o + 1} 0 R >> >> /Contents ${o + 2} 0 R >>`);
+    offs[o + 1] = len;
+    add(`${o + 1} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`);
+    add(bytes); add('\nendstream\nendobj\n');
+    const content = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+    obj(o + 2, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  });
   const xref = len;
-  let x = 'xref\n0 6\n0000000000 65535 f \n';
-  for (let i = 1; i <= 5; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
-  add(x + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  let x = `xref\n0 ${N}\n0000000000 65535 f \n`;
+  for (let i = 1; i < N; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+  add(x + `trailer\n<< /Size ${N} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   const out = new Uint8Array(len); let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
   return out;
 }
-let printPage = null, printSel = [], printScope = 'all', printTimer;
+/* ---------- utskrift: ett ark per del ---------- */
+// en del er det som henger sammen (streker, buer og sirkler som deler punkter eller står på hverandre).
+// hjelpelinjer, tekst og frihånd hører til delen de står i, men binder ikke to deler sammen.
+function drawingParts() {
+  const par = {}, find = x => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; }, join = (a, b) => { par[find(a)] = find(b); };
+  for (const id in doc.points) par[id] = id;
+  const solid = [...doc.lines.filter(l => !l.aux).map(o => ({ type: 'line', o, pts: [o.a, o.b] })),
+    ...doc.arcs.filter(A => !A.aux).map(o => ({ type: 'arc', o, pts: [o.a, o.b] })),
+    ...doc.circles.filter(c => !c.aux).map(o => ({ type: 'circle', o, pts: [o.c] }))];
+  for (const e of solid) for (const p of e.pts.slice(1)) join(e.pts[0], p);
+  // en ende som står på en annen strek (T-skjøt) binder også
+  const segs = solid.filter(e => e.type === 'line');
+  for (const e of segs) for (const f of segs) if (e !== f) for (const pid of [e.o.a, e.o.b])
+    if (projSeg(P(pid), P(f.o.a), P(f.o.b)).d < 0.05) join(pid, f.o.a);
+  for (const c of doc.cons) if ((c.type === 'online' || c.type === 'mid') && c.p && c.l) { const l = lineById(c.l); if (l && !l.aux) join(c.p, l.a); }
+  const groups = new Map();
+  for (const e of solid) { const r = find(e.pts[0]); if (!groups.has(r)) groups.set(r, []); groups.get(r).push({ type: e.type, id: e.o.id }); }
+  const parts = [...groups.values()].map(items => ({ items, box: selectionBox(items) }));
+  if (parts.length < 2) return parts;
+  const pointPart = pid => parts.findIndex(pt => pt.items.some(m => entityPoints(m).some(q => find(q) === find(pid))));
+  const nearest = p => {
+    let best = 0, bd = Infinity;
+    parts.forEach((pt, i) => { const B = pt.box, dx = Math.max(B.x0 - p.x, 0, p.x - B.x1), dy = Math.max(B.y0 - p.y, 0, p.y - B.y1), d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  const place = (m, ptsIds, at) => {
+    const hit = new Set(ptsIds.map(pointPart).filter(i => i >= 0));
+    if (hit.size > 1) return; // en hjelpelinje mellom to deler (f.eks. speilaksen) tas ikke med
+    if (hit.size) { parts[[...hit][0]].items.push(m); return; }
+    // løs hjelpelinje: med på delen den ligger inni, ellers ikke med
+    const inside = parts.filter(pt => at.x >= pt.box.x0 - 1 && at.x <= pt.box.x1 + 1 && at.y >= pt.box.y0 - 1 && at.y <= pt.box.y1 + 1);
+    if (inside.length === 1) inside[0].items.push(m);
+  };
+  for (const l of doc.lines.filter(l => l.aux)) {
+    const touch = segs.flatMap(e => [e.o.a, e.o.b]).filter(pid => projSeg(P(pid), P(l.a), P(l.b)).d < 0.05);
+    const a = P(l.a), b = P(l.b);
+    place({ type: 'line', id: l.id }, [l.a, l.b, ...touch], { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  }
+  for (const A of doc.arcs.filter(A => A.aux)) place({ type: 'arc', id: A.id }, [A.a, A.b], arcGeom(A).mid);
+  for (const c of doc.circles.filter(c => c.aux)) place({ type: 'circle', id: c.id }, [c.c], P(c.c));
+  for (const st of doc.strokes) parts[nearest(st.pts[0])].items.push({ type: 'stroke', id: st.id });
+  for (const n of doc.notes) parts[nearest((n.tips && n.tips[0]) || n)].items.push({ type: 'note', id: n.id });
+  return parts;
+}
+// er to deler like (flyttet eller snudd 180°) eller speilvendte? sammenligner punktene rundt midten av hver del
+function partMatch(A, B) {
+  const sig = pt => pt.items.filter(m => m.type === 'line' && !lineById(m.id).aux).map(m => Math.round(lenOf(lineById(m.id)) * 10)).sort((a, b) => a - b).join(',');
+  if (sig(A) !== sig(B)) return null;
+  const rel = pt => { const B0 = pt.box, cx = (B0.x0 + B0.x1) / 2, cy = (B0.y0 + B0.y1) / 2;
+    return [...new Set(pt.items.filter(m => ({ line: lineById, arc: arcById, circle: circById })[m.type] && !({ line: lineById, arc: arcById, circle: circById })[m.type](m.id).aux).flatMap(entityPoints))].map(id => ({ x: P(id).x - cx, y: P(id).y - cy })); };
+  const a = rel(A), b = rel(B);
+  if (a.length !== b.length) return null;
+  const fits = (sx, sy) => a.every(p => b.some(q => Math.hypot(p.x * sx - q.x, p.y * sy - q.y) < 0.15));
+  if (fits(1, 1) || fits(-1, -1)) return 'same';
+  if (fits(-1, 1) || fits(1, -1)) return 'mirror';
+  return null;
+}
+function partSheets() {
+  const parts = drawingParts(), groups = [];
+  for (const pt of parts) {
+    let g = null, kind = null;
+    for (const G of groups) { kind = partMatch(G.parts[0], pt); if (kind) { g = G; break; } }
+    if (g) { g.parts.push(pt); if (kind === 'mirror') g.mirrored++; } else groups.push({ parts: [pt], mirrored: 0 });
+  }
+  return { count: parts.length, groups };
+}
+let printPages = [], printSel = [], printScope = 'all', printTimer;
 function refreshPrint() {
-  printPage = makePrintPage(printScope === 'sel' ? printSel : null, $('#printTitle').value, settings.printGuides !== false);
-  $('#printGuides').setAttribute('aria-pressed', String(settings.printGuides !== false));
-  $('#imgOut').src = printPage.cv.toDataURL('image/jpeg', 0.85);
+  const guides = settings.printGuides !== false, title = $('#printTitle').value;
+  if (printScope === 'parts') {
+    const { groups } = partSheets();
+    printPages = groups.map((G, i) => {
+      const n = G.parts.length;
+      const make = n === 1 ? '' : G.mirrored ? `Make ${n}: ${n - G.mirrored} as drawn, ${G.mirrored} mirrored` : `Make ${n} the same`;
+      const sub = [groups.length > 1 ? `Part ${i + 1} of ${groups.length}` : '', make].filter(Boolean).join(' · ');
+      return makePrintPage(G.parts[0].items, title, guides, sub);
+    });
+  } else printPages = [makePrintPage(printScope === 'sel' ? printSel : null, title, guides)];
+  $('#printGuides').setAttribute('aria-pressed', String(guides));
+  $('#imgPages').innerHTML = '';
+  printPages.forEach((pg, i) => { const im = new Image(); im.alt = `Preview of sheet ${i + 1}`; im.src = pg.cv.toDataURL('image/jpeg', 0.85); $('#imgPages').appendChild(im); });
+  $('#imgPages').classList.toggle('many', printPages.length > 1);
+  $('#pageCount').textContent = printPages.length > 1 ? `${printPages.length} sheets` : '';
   document.querySelectorAll('#printScope [data-scope]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scope === printScope)));
 }
 $('#imgBtn').addEventListener('click', () => {
   flushSave(); closeMenus();
   printSel = multi.slice();
-  printScope = printSel.length ? 'sel' : 'all';
-  $('#printScope').hidden = !printSel.length;
+  const manyParts = drawingParts().length > 1;
+  printScope = printSel.length ? 'sel' : manyParts ? 'parts' : 'all';
+  $('#printScope [data-scope="sel"]').hidden = !printSel.length;
+  $('#printScope [data-scope="parts"]').hidden = !manyParts;
+  $('#printScope').hidden = !printSel.length && !manyParts;
   $('#printTitle').value = doc.name || '';
   refreshPrint();
   $('#imgOverlay').hidden = false;
@@ -3131,15 +3222,20 @@ $('#printGuides').addEventListener('click', () => { settings.printGuides = setti
 $('#printScope').addEventListener('click', e => { const b = e.target.closest('[data-scope]'); if (!b) return; printScope = b.dataset.scope; refreshPrint(); });
 $('#printTitle').addEventListener('input', () => { clearTimeout(printTimer); printTimer = setTimeout(refreshPrint, 350); });
 $('#savePdf').addEventListener('click', async () => {
-  if (!printPage) return;
-  const blob = await new Promise(r => printPage.cv.toBlob(r, 'image/jpeg', 0.92));
-  const pdf = pdfFromJpeg(new Uint8Array(await blob.arrayBuffer()), printPage.cv.width, printPage.cv.height, printPage.landscape);
+  if (!printPages.length) return;
+  const pages = [];
+  for (const pg of printPages) {
+    const blob = await new Promise(r => pg.cv.toBlob(r, 'image/jpeg', 0.92));
+    pages.push({ bytes: new Uint8Array(await blob.arrayBuffer()), iw: pg.cv.width, ih: pg.cv.height, landscape: pg.landscape });
+  }
+  const pdf = pdfFromJpegs(pages);
   saveBlob(safeName($('#printTitle').value || doc.name) + '.pdf', new Blob([pdf], { type: 'application/pdf' }), 'The print');
 });
 $('#savePng').addEventListener('click', async () => {
-  if (!printPage) return;
-  const blob = await new Promise(r => printPage.cv.toBlob(r, 'image/png'));
-  saveBlob(safeName($('#printTitle').value || doc.name) + '.png', blob, 'The image');
+  if (!printPages.length) return;
+  // bilde: bare det første arket (en PDF tar med alle)
+  const blob = await new Promise(r => printPages[0].cv.toBlob(r, 'image/png'));
+  saveBlob(safeName($('#printTitle').value || doc.name) + '.png', blob, printPages.length > 1 ? 'The first sheet' : 'The image');
 });
 $('#imgClose').addEventListener('click', () => { $('#imgOverlay').hidden = true; });
 
