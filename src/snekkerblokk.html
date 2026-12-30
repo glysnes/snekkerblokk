@@ -143,6 +143,9 @@ select.ctl{padding-right:6px}
 
 .facts{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0}
 .facts dt{color:var(--chrome-muted);font-size:14px}
+.qty{display:flex;align-items:center;gap:8px;font-size:15px}
+.qty .rule{width:40px;justify-content:center;padding:0;font-size:20px}
+.qty b{min-width:28px;text-align:center;font-family:var(--font-num);font-size:18px}
 .note-in{width:100%;box-sizing:border-box;font:500 16px "IBM Plex Sans Condensed","Arial Narrow",sans-serif;padding:8px 10px;border:1px solid var(--chrome-line);border-radius:8px;background:var(--chrome);color:var(--chrome-fg);resize:vertical;margin:0 0 10px}
 .facts dd small,table.cut td.names small{color:var(--chrome-muted);font-size:12px}
 .parts-box .menu-toggle{width:100%;margin:0 0 10px;padding:8px 0}
@@ -176,6 +179,7 @@ table.cut td{padding:7px 6px 7px 0;border-bottom:1px solid var(--chrome-line);fo
 table.cut td.n,table.cut td.l,table.cut td.a{font-family:var(--font-num)}
 table.cut td.a{color:var(--angle)}
 table.cut td.names{color:var(--chrome-muted);font-family:var(--font-num);font-size:12px}
+.part-h{margin:16px 0 6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--chrome-fg)}
 table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
 
 .badge{position:absolute;z-index:3;left:max(12px,calc(env(safe-area-inset-left,0px) + 8px));bottom:calc(env(safe-area-inset-bottom,0px) + 12px);
@@ -2716,6 +2720,7 @@ function selHTML() {
         <button type="button" class="lock" data-lock="ang" aria-pressed="${has('ang')}" aria-label="Lock angle">${LOCK_SVG}</button></label>
       ${facts}
       ${runFact(l)}
+      ${qtyHTML('line', l.id)}
       <h4>Constraints</h4>
       <div class="rules">
         ${ruleBtn('h', 'Horizontal', has('h'))}${ruleBtn('v', 'Vertical', has('v'))}
@@ -2737,7 +2742,8 @@ function selHTML() {
       </dl>
       <div class="rules"><button type="button" class="rule" data-act="guide" aria-pressed="${!!A.aux}"><b>┄</b>Guide</button></div>
       <p class="hint">With Move you can drag the round handle in the middle of the arc to make it flatter or rounder. The end points stay put.</p>
-      <p class="hint">To mark it out: put a nail at the centre and use a string or batten of ${fmtLen(G.r)}.</p>`;
+      <p class="hint">To mark it out: put a nail at the centre and use a string or batten of ${fmtLen(G.r)}.</p>
+      ${qtyHTML('arc', A.id)}`;
   }
   if (sel.type === 'circle') {
     const c = circById(sel.id);
@@ -2747,7 +2753,8 @@ function selHTML() {
       <h4>Constraints</h4>
       <div class="rules">${ruleBtn('pdist', 'Distance from centre to line …', false, '↔')}${ruleBtn('ppdist', 'Distance to point …', false, '↔')}${ruleBtn('tan', 'Touches line …')}${ruleBtn('fix', 'Lock centre', isFixed(c.c))}<button type="button" class="rule" data-act="guide" aria-pressed="${!!c.aux}"><b>┄</b>Guide</button></div>
       ${rulesList(doc.cons.filter(x => x.circle === c.id || x.p === c.c || x.p2 === c.c))}
-      <p class="hint">With Move: drag the edge to resize, or the cross in the middle to move the circle.</p>`;
+      <p class="hint">With Move: drag the edge to resize, or the cross in the middle to move the circle.</p>
+      ${qtyHTML('circle', c.id)}`;
   }
   if (sel.type === 'note') {
     const n = noteById(sel.id);
@@ -2768,15 +2775,33 @@ function selHTML() {
     <div class="rules">${ruleBtn('fix', 'Lock position', isFixed(pid))}${ruleBtn('mid', 'Midpoint of …')}${ruleBtn('online', 'On line …')}${ruleBtn('pdist', 'Distance to line …', false, '↔')}${ruleBtn('ppdist', 'Distance to point …', false, '↔')}</div>
     ${rulesList(pc)}`;
 }
+// antall av delen den valgte tingen hører til
+function partOf(type, id) { const parts = drawingParts(); return { parts, pt: parts.find(pt => pt.items.some(m => m.type === type && m.id === id)) }; }
+function qtyHTML(type, id) {
+  const o = solidObj({ type, id }); if (!o) return '';
+  const { parts, pt } = partOf(type, id); if (!pt) return '';
+  const G = partSheets(parts).groups.find(G => G.parts.includes(pt)), n = partQty(pt);
+  const nSolid = pt.items.filter(solidObj).length;
+  const drawn = G.parts.length > 1 ? ` It is drawn ${G.parts.length} times${G.mirrored ? ' (some mirrored)' : ''}, so you make ${G.make} in all.` : '';
+  return `<h4>Part</h4>
+    <div class="qty"><span>Make</span><button type="button" class="rule" data-act="qtyminus" aria-label="Fewer"${n <= 1 ? ' disabled' : ''}>−</button><b>${n}</b><button type="button" class="rule" data-act="qtyplus" aria-label="More">+</button><span>of this part</span></div>
+    <p class="hint">The part is the ${nSolid} ${nSolid === 1 ? 'object' : 'objects'} joined to this one. The quantity goes on the print and multiplies the lengths in the parts list.${drawn}</p>`;
+}
+function stepQty(d) {
+  if (!sel) return;
+  const { pt } = partOf(sel.type, sel.id); if (!pt) return;
+  setPartQty(pt, Math.max(1, Math.min(999, partQty(pt) + d)));
+}
 function runFact(l) {
   if (l.aux) return '';
   const r = straightRuns(doc.lines.filter(o => !o.aux)).find(r => r.includes(l));
   if (!r || r.length < 2) return '';
   return `<dl class="facts"><dt>Straight run ${r.map(o => esc(o.name)).join('+')}</dt><dd>${fmtLen(runLen(r))}<br><small>${runParts(r)}</small></dd></dl>`;
 }
-function shapesHTML() {
-  const rows = doc.arcs.filter(A => !A.aux).map(A => { const G = arcGeom(A); return `<tr><td class="n">${esc(A.name)}</td><td>Arc</td><td class="l">R ${fmtLen(G.r)}</td><td class="l">span ${fmtLen(G.chord)}<br>rise ${fmtLen(G.sag)}</td></tr>`; })
-    .concat(doc.circles.filter(c => !c.aux).map(c => `<tr><td class="n">${esc(c.name)}</td><td>Circle</td><td class="l">Ø ${fmtLen(2 * c.r)}</td><td></td></tr>`));
+function shapesHTML(arcs = doc.arcs.filter(A => !A.aux), circles = doc.circles.filter(c => !c.aux), n = 1) {
+  const q = n > 1 ? `${n}× ` : '';
+  const rows = arcs.map(A => { const G = arcGeom(A); return `<tr><td class="n">${q}${esc(A.name)}</td><td>Arc</td><td class="l">R ${fmtLen(G.r)}</td><td class="l">span ${fmtLen(G.chord)}<br>rise ${fmtLen(G.sag)}</td></tr>`; })
+    .concat(circles.map(c => `<tr><td class="n">${q}${esc(c.name)}</td><td>Circle</td><td class="l">Ø ${fmtLen(2 * c.r)}</td><td></td></tr>`));
   return rows.length ? `<table class="cut" style="margin-top:12px"><thead><tr><th></th><th>Shape</th><th>Size</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>` : '';
 }
 /* ---------- rette løp: streker som fortsetter rett inn i hverandre blir én kuttlengde ---------- */
@@ -2819,22 +2844,38 @@ function cutHTML() {
   const lines = doc.lines.filter(l => !l.aux);
   if (!lines.length) return (doc.arcs.some(A => !A.aux) || doc.circles.some(c => !c.aux)) ? shapesHTML() : '<p class="hint">Draw lines with the Pencil and their lengths show up here.</p>';
   const join = settings.joinRuns !== false;
-  const runs = join ? straightRuns(lines) : lines.map(l => [l]);
-  const joined = runs.some(r => r.length > 1);
-  const groups = new Map();
-  let total = 0;
-  for (const r of runs) {
-    const L = runLen(r), t = acuteAng(r[0]); total += L;
-    const key = fmtLen(L) + '|' + (isAxis(t) ? '' : fmtAng(t));
-    if (!groups.has(key)) groups.set(key, { L, t, names: [] });
-    groups.get(key).names.push(r.length > 1 ? `${r.map(l => esc(l.name)).join('+')}<br><small>${runParts(r)}</small>` : esc(r[0].name));
+  const toggle = `<button class="menu-toggle" type="button" data-act="joinruns" aria-pressed="${join}"><span><b>Join straight runs</b><small>Lines that continue straight into each other count as one length, for example a sheet you will bend along guide lines</small></span><i></i></button>`;
+  const runName = r => r.length > 1 ? `${r.map(l => esc(l.name)).join('+')}<br><small>${runParts(r)}</small>` : esc(r[0].name);
+  // samler like lengder (samme lengde og vinkel) i én rad
+  const tally = (map, r, n, label) => {
+    const L = runLen(r), t = acuteAng(r[0]), key = fmtLen(L) + '|' + (isAxis(t) ? '' : fmtAng(t));
+    if (!map.has(key)) map.set(key, { L, t, n: 0, labels: [] });
+    const e = map.get(key); e.n += n; if (!e.labels.includes(label)) e.labels.push(label);
+  };
+  const table = (map, last) => `<table class="cut"><thead><tr><th>Qty</th><th>Length</th><th>Angle</th><th>${last}</th></tr></thead><tbody>${[...map.values()].sort((a, b) => b.L - a.L).map(e =>
+    `<tr><td class="n">${e.n}×</td><td class="l">${fmtLen(e.L)}</td><td class="a">${isAxis(e.t) ? '' : fmtAng(e.t)}</td><td class="names">${e.labels.join(' ')}</td></tr>`).join('')}</tbody>`;
+  const { groups } = partSheets();
+  const all = new Map(); let total = 0, pieces = 0;
+  const sections = groups.map((G, i) => {
+    const items = G.parts[0].items, ls = items.filter(m => m.type === 'line').map(m => lineById(m.id)).filter(l => l && !l.aux);
+    const runs = join ? straightRuns(ls) : ls.map(l => [l]), one = new Map();
+    for (const r of runs) { tally(one, r, 1, runName(r)); tally(all, r, G.make, 'P' + (i + 1)); total += runLen(r) * G.make; pieces += G.make; }
+    const arcs = items.filter(m => m.type === 'arc').map(m => arcById(m.id)).filter(A => A && !A.aux), circles = items.filter(m => m.type === 'circle').map(m => circById(m.id)).filter(c => c && !c.aux);
+    return { G, i, one, arcs, circles, runs };
+  });
+  const foot = `Total ${nf1.format(Math.round(total) / 100)} m of material, ${pieces} ${pieces === 1 ? 'piece' : 'pieces'}`;
+  // én del som skal lages én gang: bare lista, som før
+  if (sections.length === 1 && groups[0].make === 1) {
+    const S0 = sections[0];
+    return toggle + table(S0.one, 'Lines') + `<tfoot><tr><td colspan="4">${foot}</td></tr></tfoot></table>${shapesHTML(S0.arcs, S0.circles)}`;
   }
-  const rows = [...groups.values()].sort((a, b) => b.L - a.L).map(g =>
-    `<tr><td class="n">${g.names.length}×</td><td class="l">${fmtLen(g.L)}</td><td class="a">${isAxis(g.t) ? '' : fmtAng(g.t)}</td><td class="names">${g.names.join(' ')}</td></tr>`).join('');
-  const count = join && joined ? `${runs.length} pieces from ${lines.length} lines` : `${lines.length} lines`;
-  return `<button class="menu-toggle" type="button" data-act="joinruns" aria-pressed="${join}"><span><b>Join straight runs</b><small>Lines that continue straight into each other count as one length, for example a sheet you will bend along guide lines</small></span><i></i></button>
-    <table class="cut"><thead><tr><th>Qty</th><th>Length</th><th>Angle</th><th>Lines</th></tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><td colspan="4">Total ${nf1.format(Math.round(total) / 100)} m of material, ${count}</td></tr></tfoot></table>${shapesHTML()}`;
+  const parts = sections.map(S0 => {
+    const make = S0.G.make > 1 ? ` · make ${S0.G.make}` + (S0.G.mirrored ? ` (${S0.G.mirrored} mirrored)` : '') : '';
+    return `<h4 class="part-h">Part ${S0.i + 1}${make}</h4>${table(S0.one, 'Lines')}</table>${shapesHTML(S0.arcs, S0.circles)}`;
+  }).join('');
+  const shapesAll = sections.flatMap(S0 => S0.arcs.length || S0.circles.length ? [shapesHTML(S0.arcs, S0.circles, S0.G.make)] : []).join('');
+  return toggle + `<p class="hint">Each part lists the lengths for one piece. The total at the bottom counts every part as many times as you make it.</p>` + parts +
+    `<h4 class="part-h">Total for everything</h4>${table(all, 'Parts')}<tfoot><tr><td colspan="4">${foot}</td></tr></tfoot></table>${shapesAll}`;
 }
 function updatePanel() {
   const ae = document.activeElement;
@@ -2871,7 +2912,7 @@ panel.addEventListener('click', e => {
   const b0 = e.target.closest('button');
   if (b0 && b0.dataset.act === 'pin') { togglePin(); return; }
   if (b0 && b0.dataset.act === 'split') { splitMeasured(); return; }
-  const MA = { noteadd: addNoteArrow, noterem: removeNoteArrow, guide: toggleGuide, lockdist: lockMeasuredDistance, copy: copySelection, paste: pasteClipboard, dup: duplicateSelection, mdel: deleteMulti, selall: selectAll,
+  const MA = { qtyminus: () => stepQty(-1), qtyplus: () => stepQty(1), noteadd: addNoteArrow, noterem: removeNoteArrow, guide: toggleGuide, lockdist: lockMeasuredDistance, copy: copySelection, paste: pasteClipboard, dup: duplicateSelection, mdel: deleteMulti, selall: selectAll,
     mclear: () => { multi = []; requestRender(true); }, fliph: () => flipSelection(true), flipv: () => flipSelection(false),
     mirror: () => { pick = { type: 'mirror' }; $('#pickText').textContent = PICK_TEXT.mirror(); $('#pickbar').hidden = false; requestRender(); } };
   if (b0 && MA[b0.dataset.act]) { e.preventDefault(); MA[b0.dataset.act](); requestRender(true); return; }
@@ -3262,23 +3303,33 @@ function partMatch(A, B) {
   if (fits(-1, 1) || fits(1, -1)) return 'mirror';
   return null;
 }
-function partSheets() {
-  const parts = drawingParts(), groups = [];
+// antall av en del: lagres som qty på delens streker, buer og sirkler (1 når det ikke er satt)
+const solidObj = m => { const o = ({ line: lineById, arc: arcById, circle: circById })[m.type]?.(m.id); return o && !o.aux ? o : null; };
+const partQty = pt => Math.max(1, ...pt.items.map(solidObj).filter(Boolean).map(o => o.qty || 1));
+function setPartQty(pt, n) {
+  const before = snapshot();
+  for (const o of pt.items.map(solidObj).filter(Boolean)) { if (n > 1) o.qty = n; else delete o.qty; }
+  commit(before);
+}
+// like eller speilvendte deler samles i grupper; make = hvor mange som skal lages i alt, mirrored = hvor mange av dem speilvendt
+function partSheets(parts = drawingParts()) {
+  const groups = [];
   for (const pt of parts) {
     let g = null, kind = null;
     for (const G of groups) { kind = partMatch(G.parts[0], pt); if (kind) { g = G; break; } }
-    if (g) { g.parts.push(pt); if (kind === 'mirror') g.mirrored++; } else groups.push({ parts: [pt], mirrored: 0 });
+    const q = partQty(pt);
+    if (g) { g.parts.push(pt); g.make += q; if (kind === 'mirror') g.mirrored += q; } else groups.push({ parts: [pt], make: q, mirrored: 0 });
   }
   return { count: parts.length, groups };
 }
+const makeText = G => G.make === 1 ? '' : G.mirrored ? `Make ${G.make}: ${G.make - G.mirrored} as drawn, ${G.mirrored} mirrored` : `Make ${G.make} the same`;
 let printPages = [], printSel = [], printScope = 'all', printTimer;
 function refreshPrint() {
   const guides = settings.printGuides !== false, title = $('#printTitle').value;
   if (printScope === 'parts') {
     const { groups } = partSheets();
     printPages = groups.map((G, i) => {
-      const n = G.parts.length;
-      const make = n === 1 ? '' : G.mirrored ? `Make ${n}: ${n - G.mirrored} as drawn, ${G.mirrored} mirrored` : `Make ${n} the same`;
+      const make = makeText(G);
       const sub = [groups.length > 1 ? `Part ${i + 1} of ${groups.length}` : '', make].filter(Boolean).join(' · ');
       return makePrintPage(G.parts[0].items, title, guides, sub);
     });
@@ -3293,7 +3344,7 @@ function refreshPrint() {
 $('#imgBtn').addEventListener('click', () => {
   flushSave(); closeMenus();
   printSel = multi.slice();
-  const manyParts = drawingParts().length > 1;
+  const allParts = drawingParts(), manyParts = allParts.length > 1 || allParts.some(pt => partQty(pt) > 1);
   printScope = printSel.length ? 'sel' : manyParts ? 'parts' : 'all';
   $('#printScope [data-scope="sel"]').hidden = !printSel.length;
   $('#printScope [data-scope="parts"]').hidden = !manyParts;
