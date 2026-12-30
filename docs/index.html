@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "0e8bc58", "label": "30.12.2026 12:29"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "3a83771", "label": "30.12.2026 12:40"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -104,7 +104,8 @@ button{cursor:pointer}
 .ctl:hover{background:var(--hover)}
 .ctl[aria-pressed="true"]{background:var(--hover);border-color:var(--select);color:var(--select)}
 select.ctl{padding-right:6px}
-.version-tag{flex:none;font-family:var(--font-num);font-size:11px;line-height:1.3;color:var(--chrome-muted);text-align:right;white-space:nowrap}
+.version-tag{border:0;background:transparent;padding:4px 6px;margin:-4px -6px;border-radius:6px;cursor:pointer;flex:none;font-family:var(--font-num);font-size:11px;line-height:1.3;color:var(--chrome-muted);text-align:right;white-space:nowrap}
+.version-tag:hover{background:var(--hover)}
 .version-tag b{display:block;font-weight:500;color:var(--chrome-fg)}
 @media (max-width: 760px){ .version-tag{display:none} }
 .lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--chrome-muted);white-space:nowrap}
@@ -158,6 +159,7 @@ select.ctl{padding-right:6px}
 
 .facts{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0}
 .facts dt{color:var(--chrome-muted);font-size:14px}
+.note-in{width:100%;box-sizing:border-box;font:500 16px "IBM Plex Sans Condensed","Arial Narrow",sans-serif;padding:8px 10px;border:1px solid var(--chrome-line);border-radius:8px;background:var(--chrome);color:var(--chrome-fg);resize:vertical;margin:0 0 10px}
 .facts dd small,table.cut td.names small{color:var(--chrome-muted);font-size:12px}
 .parts-box .menu-toggle{width:100%;margin:0 0 10px;padding:8px 0}
 .facts dd{margin:0;font-family:var(--font-num);font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
@@ -303,7 +305,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         </div>
       </div>
     </div>
-    <div class="version-tag" id="versionTag" hidden></div>
+    <button type="button" class="version-tag" id="versionTag" title="Check for a new version" hidden></button>
   </header>
 
   <nav class="rail" aria-label="Tools">
@@ -316,6 +318,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
     <button type="button" data-tool="select" title="Select several objects to copy, mirror or move them (S)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4" /><path d="M10 10l7 3-3 1-1 3z"/></svg>Select</button>
     <button type="button" data-tool="move" title="Move points and lines (V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>Move</button>
     <button type="button" data-tool="free" title="Freehand (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17c3-6 5-9 7-7s-2 7 1 8 5-9 10-10"/></svg>Freehand</button>
+    <button type="button" data-tool="text" title="Text: tap to write, or drag from what you describe to get an arrow (W)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5h9M15.5 5v9"/><path d="M10 14 4 20M4 20v-4.5M4 20h4.5"/></svg>Text</button>
     <button type="button" data-tool="erase" title="Eraser (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m14 4 6 6-9 9H6l-3-3 11-12Z"/><path d="M9 9l6 6M11 19h10" stroke-linecap="round"/></svg>Erase</button>
     <hr>
     <button type="button" id="undoBtn" title="Undo (⌘Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
@@ -352,6 +355,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <p class="hint"><b>Guides:</b> any line, circle or arc can be a guide. Select it and tap <b>Guide</b> in the panel, or press X. Guides are dashed and left out of the parts list. Use them to anchor things, for example the centre of a circle. The Pencil snaps to the middle of a line when you see “mid”.</p>
         <p class="hint"><b>Trim:</b> tap the piece that sticks out, and it is trimmed at the nearest crossing with a line, circle or arc. The line gets new end points and correct dimensions. A circle becomes an arc. You can drag the Pencil across several pieces.</p>
         <p class="hint"><b>Tape:</b> tap a line to see how long each piece is between crossings, and the angles where it crosses other lines. Tap a second object (point, line or circle) to measure the distance between them, and lock it as a constraint if you like. In the panel you can pin the dimensions to the drawing, so they stay and are printed, or split the line at the crossings.</p>
+        <p class="hint"><b>Text:</b> with Text, tap where you want the text, or drag from the thing you describe to where the text should sit to get an arrow. Write in the box in the panel. Drag the text to move it, and the round handle at the arrow tip to point somewhere else. The Eraser removes it.</p>
         <p class="hint"><b>Select:</b> drag a box around objects, or tap them to add or remove. In the panel you can copy, paste, duplicate, delete, mirror across a line or flip. With Move you drag the whole selection. Keyboard: ⌘C, ⌘V, ⌘D, Delete.</p>
         <p class="hint"><b>Dimension in the way?</b> Drag the dimension or angle wherever you want it, with Pencil or finger. Drag it back and it returns to its place. A short tap lets you type a new value.</p>
         <p class="hint"><b>Change a dimension:</b> tap the number in the drawing and type the value you want. The dimension is locked and the line changes. Locked dimensions have a coloured background.</p>
@@ -507,20 +511,20 @@ let toastTimer;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 3200); }
 
 /* ---------- angre ---------- */
-const snapshot = () => JSON.stringify({ points: doc.points, lines: doc.lines, strokes: doc.strokes, cons: doc.cons, circles: doc.circles, arcs: doc.arcs, labelOffs: doc.labelOffs, pins: doc.pins });
+const snapshot = () => JSON.stringify({ points: doc.points, lines: doc.lines, strokes: doc.strokes, cons: doc.cons, circles: doc.circles, arcs: doc.arcs, labelOffs: doc.labelOffs, pins: doc.pins, notes: doc.notes });
 function commit(before) {
   if (before === snapshot()) return;
   undoStack.push(before); if (undoStack.length > 200) undoStack.shift();
   redoStack = [];
   changed();
 }
-function restore(s) { const o = JSON.parse(s); doc.points = o.points; doc.lines = o.lines; doc.strokes = o.strokes; doc.cons = o.cons || []; doc.circles = o.circles || []; doc.arcs = o.arcs || []; doc.labelOffs = o.labelOffs || {}; doc.pins = o.pins || []; }
+function restore(s) { const o = JSON.parse(s); doc.points = o.points; doc.lines = o.lines; doc.strokes = o.strokes; doc.cons = o.cons || []; doc.circles = o.circles || []; doc.arcs = o.arcs || []; doc.labelOffs = o.labelOffs || {}; doc.pins = o.pins || []; doc.notes = o.notes || []; }
 function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); validateSel(); changed(); }
 function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); validateSel(); changed(); }
 function validateSel() {
   validateMulti();
   if (!sel) return;
-  const ok = { line: lineById, point: P, arc: arcById, circle: circById }[sel.type](sel.id);
+  const ok = { line: lineById, point: P, arc: arcById, circle: circById, note: noteById }[sel.type](sel.id);
   if (!ok) sel = null;
 }
 function changed() { scheduleSave(); requestRender(true); }
@@ -954,6 +958,7 @@ function deleteSel() {
   if (sel.type === 'line') doc.lines = doc.lines.filter(l => l.id !== sel.id);
   else if (sel.type === 'arc') doc.arcs = doc.arcs.filter(A => A.id !== sel.id);
   else if (sel.type === 'circle') doc.circles = doc.circles.filter(c => c.id !== sel.id);
+  else if (sel.type === 'note') doc.notes = doc.notes.filter(n => n.id !== sel.id);
   else {
     doc.lines = doc.lines.filter(l => l.a !== sel.id && l.b !== sel.id);
     doc.arcs = doc.arcs.filter(A => ![A.a, A.b, A.c].includes(sel.id));
@@ -1039,6 +1044,8 @@ function render(target = ctx, W0, H0, opts = {}) {
   for (const c of doc.cons) if (c.type === 'par' || c.type === 'perp' || c.type === 'eq') pairNo.set(c.id, ++pn);
   for (const l of doc.lines) if (vis('line', l.id)) { drawLineLabel(g, l); drawGlyphs(g, l, pairNo); }
   drawRunDims(g);
+  drawNotes(g, opts);
+  if (action && action.type === 'noteNew') drawNotePreview(g);
   for (const c of doc.cons) if ((c.type === 'pdist' || c.type === 'ppdist') && labelVisible('d:' + c.id)) drawDim(g, c);
   for (const p of doc.pins) if (vis(p.type, p.id) && !(settings.tool === 'measure' && measure && p.type === measure.type && p.id === measure.id && !opts.export)) drawMeasure(g, p, false);
   if (settings.tool === 'measure' && !opts.export) { if (measure2) drawMeasureDistance(g); else if (measure && measure.type === 'point') glowEnt(g, measure); else drawMeasure(g); }
@@ -1206,6 +1213,69 @@ function drawLineLabel(g, l) {
   if (!isAxis(t) || angLocked) parts.push({ text: fmtAng(t), color: col, filled: angLocked, outline: on, hit: { kind: 'ang', line: l.id } });
   drawParts(g, G.x, G.y, G.ang, parts, 'l:' + l.id);
 }
+/* ---------- tekst, med eller uten pil til det den forklarer ---------- */
+const NOTE_FONT = '500 15px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif', NOTE_LH = 19, NOTE_PAD = 7;
+const noteById = id => doc.notes.find(n => n.id === id);
+function noteGeom(n) {
+  const c = toS(n), rows = (n.text || ' ').split('\n');
+  ctx.save(); ctx.font = NOTE_FONT; const w = Math.max(...rows.map(r => ctx.measureText(r).width)); ctx.restore();
+  return { c, rows, hw: w / 2 + NOTE_PAD, hh: rows.length * NOTE_LH / 2 + NOTE_PAD / 2, tip: n.tip ? toS(n.tip) : null };
+}
+// der pila går ut av tekstboksen, på vei mot spissen
+function noteTail(G) {
+  const dx = G.tip.x - G.c.x, dy = G.tip.y - G.c.y;
+  const t = Math.min(G.hw / Math.max(Math.abs(dx), 1e-9), G.hh / Math.max(Math.abs(dy), 1e-9));
+  return t >= 1 ? null : { x: G.c.x + dx * t, y: G.c.y + dy * t };
+}
+function arrow(g, from, to, col) {
+  g.strokeStyle = col; g.lineWidth = 1.6; line(g, from, to);
+  const a = Math.atan2(to.y - from.y, to.x - from.x), L = 11, s = 0.38;
+  g.beginPath(); g.moveTo(to.x, to.y);
+  g.lineTo(to.x - L * Math.cos(a - s), to.y - L * Math.sin(a - s)); g.lineTo(to.x - L * Math.cos(a + s), to.y - L * Math.sin(a + s));
+  g.closePath(); g.fillStyle = col; g.fill();
+}
+function drawNotes(g, opts) {
+  for (const n of doc.notes) {
+    if (!vis('note', n.id)) continue;
+    const G = noteGeom(n), on = !opts.export && sel && sel.type === 'note' && sel.id === n.id, col = on ? C.select : C.ink;
+    if (G.tip) { const s = noteTail(G); if (s) arrow(g, s, G.tip, col); }
+    g.beginPath(); g.roundRect(G.c.x - G.hw, G.c.y - G.hh, 2 * G.hw, 2 * G.hh, 5);
+    g.fillStyle = C.paper; g.globalAlpha = .92; g.fill(); g.globalAlpha = 1;
+    if (on) { g.strokeStyle = C.select; g.lineWidth = 1.5; g.stroke(); }
+    g.fillStyle = col; g.font = NOTE_FONT; g.textAlign = 'left'; g.textBaseline = 'middle';
+    G.rows.forEach((r, i) => g.fillText(r, G.c.x - G.hw + NOTE_PAD, G.c.y - G.hh + NOTE_PAD / 2 + NOTE_LH * (i + 0.5) + 0.5));
+    if (on && G.tip) { g.beginPath(); g.arc(G.tip.x, G.tip.y, 6, 0, Math.PI * 2); g.fillStyle = C.paper; g.fill(); g.strokeStyle = C.select; g.lineWidth = 2; g.stroke(); }
+  }
+}
+function drawNotePreview(g) {
+  const a = action, t = toS(a.tip), e = toS(a.w1);
+  if (Math.hypot(e.x - t.x, e.y - t.y) < 16) return;
+  g.save(); g.globalAlpha = .7; arrow(g, e, t, C.select); g.restore();
+}
+// trefft tekst: spissen kan bare dras når teksten er valgt, så den ikke stjeler punktet den peker på
+function hitNote(sx, sy) {
+  const r = hitR();
+  for (let i = doc.notes.length - 1; i >= 0; i--) {
+    const n = doc.notes[i], G = noteGeom(n);
+    if (G.tip && sel && sel.type === 'note' && sel.id === n.id && Math.hypot(G.tip.x - sx, G.tip.y - sy) < r) return { note: n, part: 'tip' };
+    if (Math.abs(sx - G.c.x) <= G.hw + 4 && Math.abs(sy - G.c.y) <= G.hh + 4) return { note: n, part: 'body' };
+  }
+  return null;
+}
+function selectNote(n, focus) {
+  sel = { type: 'note', id: n.id }; multi = [];
+  requestRender(true);
+  if (focus) { frame(); const t = $('#inNote'); if (t) { t.focus(); t.select(); } }
+}
+function toggleNoteArrow() {
+  const n = sel && sel.type === 'note' && noteById(sel.id); if (!n) return;
+  const before = snapshot();
+  if (n.tip) delete n.tip;
+  else { const G = noteGeom(n), d = (G.hw + 50) / k(); n.tip = { x: n.x - d, y: n.y + 40 / k() }; }
+  commit(before);
+}
+let noteBefore = null;
+
 // rette løp: en mållinje utenfor tegningen med samlet lengde, og merker der hver del slutter
 const RUN_OFF = 44;
 function visibleRuns() {
@@ -1309,6 +1379,7 @@ function bounds() {
   doc.strokes.forEach(s => s.pts.forEach(p => { xs.push(p.x); ys.push(p.y); }));
   doc.circles.forEach(c => { const ce = P(c.c); xs.push(ce.x - c.r, ce.x + c.r); ys.push(ce.y - c.r, ce.y + c.r); });
   doc.arcs.forEach(A => { const m = arcGeom(A).mid; xs.push(m.x); ys.push(m.y); });
+  (doc.notes || []).forEach(n => { xs.push(n.x); ys.push(n.y); if (n.tip) { xs.push(n.tip.x); ys.push(n.tip.y); } });
   if (!xs.length) return null;
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 }
@@ -2095,11 +2166,13 @@ canvas.addEventListener('pointerdown', e => {
   }
   const sp = spt(e);
   if (editing) closeEditor(true);
+  // et felt i panelet som fortsatt har fokus (f.eks. teksten du skrev) lagres og slippes, så panelet kan vise det du trykker på
+  { const ae = document.activeElement; if (ae && panel.contains(ae) && ae.matches('input, textarea')) ae.blur(); }
   if (e.pointerType === 'touch') {
     touches.set(e.pointerId, sp);
     if (action && action.pointerType === 'touch') cancelAction();
     if (touches.size > 1 || pick) { startGesture(e); return; }
-    const onSomething = hitTest(sp.x, sp.y) || hitLabel(sp.x, sp.y);
+    const onSomething = hitTest(sp.x, sp.y) || hitLabel(sp.x, sp.y) || hitNote(sp.x, sp.y);
     if (settings.penMode) {
       // penn-modus: fingeren flytter. Punkter, mål og bueknotter i alle verktøy; i Flytt også hele streker og sirkler
       if (settings.tool !== 'move') {
@@ -2142,6 +2215,8 @@ function moveGesture() {
 const DRAW_TOOLS = ['line', 'aux', 'rect', 'circle', 'arc'];
 // det en finger kan ta tak i uten å bytte til Flytt: små ting, så du ikke flytter en strek når du ville flytte arket
 function fingerTarget(sp) {
+  const nh = hitNote(sp.x, sp.y);
+  if (nh) return { type: 'note', nh };
   const h = hitTest(sp.x, sp.y);
   if (h && h.type === 'point') return h;
   const lab = hitLabel(sp.x, sp.y);
@@ -2151,6 +2226,7 @@ function fingerTarget(sp) {
 }
 function startFingerMove(e, sp, t) {
   const w = toW(sp.x, sp.y), base = { pointerId: e.pointerId, pointerType: e.pointerType, s0: sp, moveMode: true };
+  if (t.type === 'note') { action = { ...base, type: 'noteGrab', nh: t.nh, w0: w, n0: { x: t.nh.note.x, y: t.nh.note.y }, before: snapshot(), moved: false }; return; }
   if (t.type === 'point') { sel = t; action = { ...base, type: 'dragPoint', pid: t.id, before: snapshot(), target: null, w0: w }; }
   else if (t.type === 'label') action = { ...base, type: 'labelTap', label: t.label, w0: w };
   else { sel = t; action = { ...base, type: 'dragArc', arc: t.id, before: snapshot() }; }
@@ -2159,6 +2235,9 @@ function startFingerMove(e, sp, t) {
 function startAction(e, sp) {
   const w = toW(sp.x, sp.y), base = { pointerId: e.pointerId, pointerType: e.pointerType, s0: sp };
   const tool = settings.tool;
+  const nh = (DRAW_TOOLS.includes(tool) || tool === 'move' || tool === 'text') ? hitNote(sp.x, sp.y) : null;
+  if (nh) { action = { ...base, type: 'noteGrab', nh, w0: w, n0: { x: nh.note.x, y: nh.note.y }, before: snapshot(), moved: false }; return; }
+  if (tool === 'text') { action = { ...base, type: 'noteNew', w0: w, w1: w, tip: snapPos(w) }; return; }
   const label = (DRAW_TOOLS.includes(tool) || tool === 'move') ? hitLabel(sp.x, sp.y) : null;
   if (DRAW_TOOLS.includes(tool)) {
     const s = snapPos(w);
@@ -2248,6 +2327,15 @@ canvas.addEventListener('pointermove', e => {
       requestRender(); break;
     }
     case 'line': action.end = snapPos(w, { from: [action.start] }); requestRender(); break;
+    case 'noteNew': action.w1 = w; requestRender(); break;
+    case 'noteGrab': {
+      if (!action.moved && Math.hypot(sp.x - action.s0.x, sp.y - action.s0.y) < 6) break;
+      action.moved = true;
+      const n = action.nh.note;
+      if (action.nh.part === 'tip') { const s = snapPos(w); n.tip = { x: s.x, y: s.y }; }
+      else { n.x = action.n0.x + w.x - action.w0.x; n.y = action.n0.y + w.y - action.w0.y; }
+      requestRender(); break;
+    }
     case 'free': {
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
       for (const ev of evs) { const p = spt(ev); action.pts.push(toW(p.x, p.y)); }
@@ -2307,6 +2395,12 @@ function endPointer(e) {
     case 'pick': handlePick(sp); break;
     case 'pan': if (!a.moved) { sel = null; multi = []; requestRender(true); } scheduleSave(); break;
     case 'labelTap': openEditor(a.label); break;
+    case 'noteGrab': if (a.moved) commit(a.before); selectNote(a.nh.note, false); break;
+    case 'noteNew': {
+      const before = snapshot(), t = a.tip, drag = Math.hypot(a.w1.x - t.x, a.w1.y - t.y) * k() >= 16;
+      const n = drag ? { id: uid(), x: a.w1.x, y: a.w1.y, text: 'Text', tip: { x: t.x, y: t.y } } : { id: uid(), x: a.w0.x, y: a.w0.y, text: 'Text' };
+      doc.notes.push(n); commit(before); selectNote(n, true); break;
+    }
     case 'labelDrag': commit(a.before); break;
     case 'marquee':
       if (a.moved) selectInBox(a.w0, a.w1);
@@ -2390,6 +2484,8 @@ function tapSelect(sp) {
   if (pick) { handlePick(sp); return; }
   if (settings.tool === 'measure') { measureAt(sp); return; }
   if (settings.tool === 'select') { const h = hitAny(sp.x, sp.y); if (h) toggleMulti(h); else multi = []; sel = null; requestRender(true); return; }
+  const nh = hitNote(sp.x, sp.y);
+  if (nh) { selectNote(nh.note, false); return; }
   const lab = hitLabel(sp.x, sp.y);
   if (lab) { openEditor(lab); setPanel(true); return; }
   multi = [];
@@ -2400,10 +2496,12 @@ function eraseAt(sp) {
   const n0 = doc.lines.length + doc.strokes.length;
   doc.lines = doc.lines.filter(l => projSeg(sp, toS(P(l.a)), toS(P(l.b))).d > r * 0.8);
   doc.strokes = doc.strokes.filter(s => !s.pts.some(p => Math.hypot(p.x - w.x, p.y - w.y) < rw));
+  const nh = hitNote(sp.x, sp.y);
+  if (nh) doc.notes = doc.notes.filter(n => n !== nh.note);
   const h = hitShape(sp.x, sp.y);
   if (h && h.type === 'circle') doc.circles = doc.circles.filter(c => c.id !== h.id);
   if (h && h.type === 'arc') doc.arcs = doc.arcs.filter(A => A.id !== h.id);
-  if (doc.lines.length + doc.strokes.length !== n0 || h) requestRender(true);
+  if (doc.lines.length + doc.strokes.length !== n0 || h || nh) requestRender(true);
 }
 
 canvas.addEventListener('wheel', e => {
@@ -2418,7 +2516,7 @@ canvas.addEventListener('gesturechange', e => { e.preventDefault(); if (penSeen 
 
 /* ---------- tastatur ---------- */
 document.addEventListener('keydown', e => {
-  if (e.target.matches('input, select')) { if (e.key === 'Enter') e.target.blur(); return; }
+  if (e.target.matches('input, select, textarea')) { if (e.key === 'Enter' && !e.target.matches('textarea')) e.target.blur(); return; }
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
@@ -2428,7 +2526,7 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'a' && settings.tool === 'select') { e.preventDefault(); selectAll(); return; }
   if (mod) return;
   if (e.key.toLowerCase() === 'x') { toggleGuide(); return; }
-  const tools = { l: 'line', r: 'rect', c: 'circle', a: 'arc', t: 'trim', m: 'measure', s: 'select', v: 'move', f: 'free', e: 'erase' };
+  const tools = { l: 'line', r: 'rect', c: 'circle', a: 'arc', t: 'trim', m: 'measure', s: 'select', v: 'move', f: 'free', e: 'erase', w: 'text' };
   if (tools[e.key.toLowerCase()]) setTool(tools[e.key.toLowerCase()]);
   else if (e.key === 'Escape') { if (pick) endPick(); sel = null; multi = []; if (action) cancelAction(); requestRender(true); }
   else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (multi.length) deleteMulti(); else deleteSel(); }
@@ -2551,6 +2649,13 @@ function selHTML() {
       ${rulesList(doc.cons.filter(x => x.circle === c.id || x.p === c.c || x.p2 === c.c))}
       <p class="hint">With Move: drag the edge to resize, or the cross in the middle to move the circle.</p>`;
   }
+  if (sel.type === 'note') {
+    const n = noteById(sel.id);
+    return `<div class="sel-head"><span class="tag">T</span><span class="title">Text</span><button class="btn-danger" type="button" data-act="del">Delete</button></div>
+      <textarea id="inNote" class="note-in" rows="3" aria-label="Text">${esc(n.text)}</textarea>
+      <div class="rules"><button type="button" class="rule" data-act="notearrow" aria-pressed="${!!n.tip}"><b>↙</b>Arrow</button></div>
+      <p class="hint">Drag the text to move it. With the text selected, drag the round handle at the arrow tip to point at something else. Use a new line for several lines of text.</p>`;
+  }
   const pid = sel.id, gs = gaps(pid);
   const angleFields = gs.map(j => j.editable
     ? `<label class="field joint"><span>Between ${esc(j.u.line.name)} and ${esc(j.v.line.name)}</span><span class="inbox"><input inputmode="decimal" data-joint="${esc(pid)}|${esc(j.u.line.id)}|${esc(j.v.line.id)}" value="${inputAng(j.deg)}"><em>°</em></span>
@@ -2633,7 +2738,7 @@ function cutHTML() {
 }
 function updatePanel() {
   const ae = document.activeElement;
-  if (ae && ae.tagName === 'INPUT' && panel.contains(ae)) return;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && panel.contains(ae)) return;
   panelDirty = false;
   if (!panel.hidden) { statusBox.innerHTML = statusHTML(); selBox.innerHTML = selHTML(); prepNumInputs(selBox); }
   if (!$('#partsMenu').hidden) cutBox.innerHTML = statusHTML() + cutHTML();
@@ -2650,11 +2755,23 @@ panel.addEventListener('change', e => {
   panelDirty = true;
 });
 panel.addEventListener('focusout', () => setTimeout(() => requestRender(true), 0));
+panel.addEventListener('input', e => {
+  if (e.target.id !== 'inNote' || !sel || sel.type !== 'note') return;
+  const n = noteById(sel.id); if (!n) return;
+  if (!noteBefore) noteBefore = snapshot();
+  n.text = e.target.value; requestRender();
+});
+panel.addEventListener('change', e => {
+  if (e.target.id !== 'inNote' || !sel || sel.type !== 'note') return;
+  const n = noteById(sel.id), before = noteBefore || snapshot(); noteBefore = null;
+  if (n && !n.text.trim()) { doc.notes = doc.notes.filter(o => o !== n); sel = null; }
+  commit(before);
+});
 panel.addEventListener('click', e => {
   const b0 = e.target.closest('button');
   if (b0 && b0.dataset.act === 'pin') { togglePin(); return; }
   if (b0 && b0.dataset.act === 'split') { splitMeasured(); return; }
-  const MA = { guide: toggleGuide, lockdist: lockMeasuredDistance, copy: copySelection, paste: pasteClipboard, dup: duplicateSelection, mdel: deleteMulti, selall: selectAll,
+  const MA = { notearrow: toggleNoteArrow, guide: toggleGuide, lockdist: lockMeasuredDistance, copy: copySelection, paste: pasteClipboard, dup: duplicateSelection, mdel: deleteMulti, selall: selectAll,
     mclear: () => { multi = []; requestRender(true); }, fliph: () => flipSelection(true), flipv: () => flipSelection(false),
     mirror: () => { pick = { type: 'mirror' }; $('#pickText').textContent = PICK_TEXT.mirror(); $('#pickbar').hidden = false; requestRender(); } };
   if (b0 && MA[b0.dataset.act]) { e.preventDefault(); MA[b0.dataset.act](); requestRender(true); return; }
@@ -2800,7 +2917,7 @@ $('#newDraw').addEventListener('click', () => {
   $('#nameIn').focus(); $('#nameIn').select();
 });
 function openDoc(d) {
-  d.cons = d.cons || []; d.circles = d.circles || []; d.arcs = d.arcs || []; d.strokes = d.strokes || []; d.labelOffs = d.labelOffs || {}; d.pins = d.pins || [];
+  d.cons = d.cons || []; d.circles = d.circles || []; d.arcs = d.arcs || []; d.strokes = d.strokes || []; d.labelOffs = d.labelOffs || {}; d.pins = d.pins || []; d.notes = d.notes || [];
   doc = d; undoStack = []; redoStack = []; sel = null; action = null;
   if (pick) endPick();
   syncControls();
@@ -3018,17 +3135,28 @@ $('#updateBtn').addEventListener('click', async () => {
 });
 // appen spør selv om det finnes en nyere versjon: ved start, når den blir aktiv igjen, og hvert 3. minutt
 async function checkForUpdate() {
-  if (!APP_VERSION || !navigator.onLine) return;
+  if (!APP_VERSION) return 'none';
+  if (!navigator.onLine) return 'offline';
   try {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) return;
+    if (!r.ok) return 'error';
     const v = await r.json();
     if (v.id && v.id !== APP_VERSION.id) {
       $('#updateText').textContent = `A new version of Snekkerblokk is ready (${v.id}).`;
       $('#updateBar').hidden = false;
+      return 'new';
     }
-  } catch (e) {}
+    return 'same';
+  } catch (e) { return 'error'; }
 }
+$('#versionTag').addEventListener('click', async () => {
+  toast('Checking for a new version …');
+  const r = await checkForUpdate();
+  if (r === 'new') toast('A new version is ready. Tap Update at the bottom.');
+  else if (r === 'same') toast(`You have the newest version (${APP_VERSION.id}).`);
+  else if (r === 'offline') toast('No internet connection, so I cannot check for a new version.');
+  else toast('Could not check for a new version right now. Try again in a moment.');
+});
 if (APP_VERSION) {
   checkForUpdate();
   setInterval(() => { if (document.visibilityState === 'visible') checkForUpdate(); }, 3 * 60 * 1000);
