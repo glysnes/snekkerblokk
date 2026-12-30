@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "3a83771", "label": "30.12.2026 12:40"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "870ce60", "label": "30.12.2026 12:51"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -355,7 +355,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <p class="hint"><b>Guides:</b> any line, circle or arc can be a guide. Select it and tap <b>Guide</b> in the panel, or press X. Guides are dashed and left out of the parts list. Use them to anchor things, for example the centre of a circle. The Pencil snaps to the middle of a line when you see “mid”.</p>
         <p class="hint"><b>Trim:</b> tap the piece that sticks out, and it is trimmed at the nearest crossing with a line, circle or arc. The line gets new end points and correct dimensions. A circle becomes an arc. You can drag the Pencil across several pieces.</p>
         <p class="hint"><b>Tape:</b> tap a line to see how long each piece is between crossings, and the angles where it crosses other lines. Tap a second object (point, line or circle) to measure the distance between them, and lock it as a constraint if you like. In the panel you can pin the dimensions to the drawing, so they stay and are printed, or split the line at the crossings.</p>
-        <p class="hint"><b>Text:</b> with Text, tap where you want the text, or drag from the thing you describe to where the text should sit to get an arrow. Write in the box in the panel. Drag the text to move it, and the round handle at the arrow tip to point somewhere else. The Eraser removes it.</p>
+        <p class="hint"><b>Text:</b> with Text, tap where you want the text, or drag from the thing you describe to where the text should sit to get an arrow. Write in the box in the panel. One text can have several arrows: drag from another thing and let go on the text, or tap <b>Add arrow</b>. Drag the text to move it, and the round handle at an arrow tip to point somewhere else. The Eraser removes it.</p>
         <p class="hint"><b>Select:</b> drag a box around objects, or tap them to add or remove. In the panel you can copy, paste, duplicate, delete, mirror across a line or flip. With Move you drag the whole selection. Keyboard: ⌘C, ⌘V, ⌘D, Delete.</p>
         <p class="hint"><b>Dimension in the way?</b> Drag the dimension or angle wherever you want it, with Pencil or finger. Drag it back and it returns to its place. A short tap lets you type a new value.</p>
         <p class="hint"><b>Change a dimension:</b> tap the number in the drawing and type the value you want. The dimension is locked and the line changes. Locked dimensions have a coloured background.</p>
@@ -1219,11 +1219,11 @@ const noteById = id => doc.notes.find(n => n.id === id);
 function noteGeom(n) {
   const c = toS(n), rows = (n.text || ' ').split('\n');
   ctx.save(); ctx.font = NOTE_FONT; const w = Math.max(...rows.map(r => ctx.measureText(r).width)); ctx.restore();
-  return { c, rows, hw: w / 2 + NOTE_PAD, hh: rows.length * NOTE_LH / 2 + NOTE_PAD / 2, tip: n.tip ? toS(n.tip) : null };
+  return { c, rows, hw: w / 2 + NOTE_PAD, hh: rows.length * NOTE_LH / 2 + NOTE_PAD / 2, tips: (n.tips || []).map(toS) };
 }
 // der pila går ut av tekstboksen, på vei mot spissen
-function noteTail(G) {
-  const dx = G.tip.x - G.c.x, dy = G.tip.y - G.c.y;
+function noteTail(G, tip) {
+  const dx = tip.x - G.c.x, dy = tip.y - G.c.y;
   const t = Math.min(G.hw / Math.max(Math.abs(dx), 1e-9), G.hh / Math.max(Math.abs(dy), 1e-9));
   return t >= 1 ? null : { x: G.c.x + dx * t, y: G.c.y + dy * t };
 }
@@ -1238,18 +1238,18 @@ function drawNotes(g, opts) {
   for (const n of doc.notes) {
     if (!vis('note', n.id)) continue;
     const G = noteGeom(n), on = !opts.export && sel && sel.type === 'note' && sel.id === n.id, col = on ? C.select : C.ink;
-    if (G.tip) { const s = noteTail(G); if (s) arrow(g, s, G.tip, col); }
+    for (const tp of G.tips) { const s = noteTail(G, tp); if (s) arrow(g, s, tp, col); }
     g.beginPath(); g.roundRect(G.c.x - G.hw, G.c.y - G.hh, 2 * G.hw, 2 * G.hh, 5);
     g.fillStyle = C.paper; g.globalAlpha = .92; g.fill(); g.globalAlpha = 1;
     if (on) { g.strokeStyle = C.select; g.lineWidth = 1.5; g.stroke(); }
     g.fillStyle = col; g.font = NOTE_FONT; g.textAlign = 'left'; g.textBaseline = 'middle';
     G.rows.forEach((r, i) => g.fillText(r, G.c.x - G.hw + NOTE_PAD, G.c.y - G.hh + NOTE_PAD / 2 + NOTE_LH * (i + 0.5) + 0.5));
-    if (on && G.tip) { g.beginPath(); g.arc(G.tip.x, G.tip.y, 6, 0, Math.PI * 2); g.fillStyle = C.paper; g.fill(); g.strokeStyle = C.select; g.lineWidth = 2; g.stroke(); }
+    if (on) G.tips.forEach((tp, i) => { g.beginPath(); g.arc(tp.x, tp.y, 6, 0, Math.PI * 2); g.fillStyle = i === noteTip ? C.select : C.paper; g.fill(); g.strokeStyle = C.select; g.lineWidth = 2; g.stroke(); });
   }
 }
 function drawNotePreview(g) {
-  const a = action, t = toS(a.tip), e = toS(a.w1);
-  if (Math.hypot(e.x - t.x, e.y - t.y) < 16) return;
+  const a = action, t = toS(a.tip), e = toS(a.w1), s0 = a.s0;
+  if (Math.hypot(e.x - s0.x, e.y - s0.y) < 16) return;
   g.save(); g.globalAlpha = .7; arrow(g, e, t, C.select); g.restore();
 }
 // trefft tekst: spissen kan bare dras når teksten er valgt, så den ikke stjeler punktet den peker på
@@ -1257,21 +1257,29 @@ function hitNote(sx, sy) {
   const r = hitR();
   for (let i = doc.notes.length - 1; i >= 0; i--) {
     const n = doc.notes[i], G = noteGeom(n);
-    if (G.tip && sel && sel.type === 'note' && sel.id === n.id && Math.hypot(G.tip.x - sx, G.tip.y - sy) < r) return { note: n, part: 'tip' };
+    if (sel && sel.type === 'note' && sel.id === n.id) { const i = G.tips.findIndex(tp => Math.hypot(tp.x - sx, tp.y - sy) < r); if (i >= 0) return { note: n, part: 'tip', i }; }
     if (Math.abs(sx - G.c.x) <= G.hw + 4 && Math.abs(sy - G.c.y) <= G.hh + 4) return { note: n, part: 'body' };
   }
   return null;
 }
 function selectNote(n, focus) {
+  if (!(sel && sel.id === n.id)) noteTip = -1;
   sel = { type: 'note', id: n.id }; multi = [];
   requestRender(true);
   if (focus) { frame(); const t = $('#inNote'); if (t) { t.focus(); t.select(); } }
 }
-function toggleNoteArrow() {
+// valgt pilspiss (fylt knott); «Remove arrow» tar denne, ellers den siste
+let noteTip = -1;
+function addNoteArrow() {
   const n = sel && sel.type === 'note' && noteById(sel.id); if (!n) return;
-  const before = snapshot();
-  if (n.tip) delete n.tip;
-  else { const G = noteGeom(n), d = (G.hw + 50) / k(); n.tip = { x: n.x - d, y: n.y + 40 / k() }; }
+  const before = snapshot(), G = noteGeom(n), d = (G.hw + 50) / k(), i = (n.tips || []).length;
+  n.tips = [...(n.tips || []), { x: n.x - d, y: n.y + (40 - 30 * i) / k() }]; noteTip = n.tips.length - 1;
+  commit(before);
+}
+function removeNoteArrow() {
+  const n = sel && sel.type === 'note' && noteById(sel.id); if (!n || !n.tips || !n.tips.length) return;
+  const before = snapshot(), i = noteTip >= 0 && noteTip < n.tips.length ? noteTip : n.tips.length - 1;
+  n.tips = n.tips.filter((_, j) => j !== i); if (!n.tips.length) delete n.tips; noteTip = -1;
   commit(before);
 }
 let noteBefore = null;
@@ -1379,7 +1387,7 @@ function bounds() {
   doc.strokes.forEach(s => s.pts.forEach(p => { xs.push(p.x); ys.push(p.y); }));
   doc.circles.forEach(c => { const ce = P(c.c); xs.push(ce.x - c.r, ce.x + c.r); ys.push(ce.y - c.r, ce.y + c.r); });
   doc.arcs.forEach(A => { const m = arcGeom(A).mid; xs.push(m.x); ys.push(m.y); });
-  (doc.notes || []).forEach(n => { xs.push(n.x); ys.push(n.y); if (n.tip) { xs.push(n.tip.x); ys.push(n.tip.y); } });
+  (doc.notes || []).forEach(n => { xs.push(n.x); ys.push(n.y); (n.tips || []).forEach(t => { xs.push(t.x); ys.push(t.y); }); });
   if (!xs.length) return null;
   return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 }
@@ -2332,7 +2340,7 @@ canvas.addEventListener('pointermove', e => {
       if (!action.moved && Math.hypot(sp.x - action.s0.x, sp.y - action.s0.y) < 6) break;
       action.moved = true;
       const n = action.nh.note;
-      if (action.nh.part === 'tip') { const s = snapPos(w); n.tip = { x: s.x, y: s.y }; }
+      if (action.nh.part === 'tip') { const s = snapPos(w); n.tips[action.nh.i] = { x: s.x, y: s.y }; }
       else { n.x = action.n0.x + w.x - action.w0.x; n.y = action.n0.y + w.y - action.w0.y; }
       requestRender(); break;
     }
@@ -2395,10 +2403,13 @@ function endPointer(e) {
     case 'pick': handlePick(sp); break;
     case 'pan': if (!a.moved) { sel = null; multi = []; requestRender(true); } scheduleSave(); break;
     case 'labelTap': openEditor(a.label); break;
-    case 'noteGrab': if (a.moved) commit(a.before); selectNote(a.nh.note, false); break;
+    case 'noteGrab': if (a.moved) commit(a.before); selectNote(a.nh.note, false); if (a.nh.part === 'tip') noteTip = a.nh.i; requestRender(); break;
     case 'noteNew': {
-      const before = snapshot(), t = a.tip, drag = Math.hypot(a.w1.x - t.x, a.w1.y - t.y) * k() >= 16;
-      const n = drag ? { id: uid(), x: a.w1.x, y: a.w1.y, text: 'Text', tip: { x: t.x, y: t.y } } : { id: uid(), x: a.w0.x, y: a.w0.y, text: 'Text' };
+      const before = snapshot(), t = a.tip, drag = Math.hypot(sp.x - a.s0.x, sp.y - a.s0.y) >= 16;
+      // dratt fra noe og sluppet på en tekst som finnes: ny pil på den teksten
+      const onto = drag && hitNote(sp.x, sp.y);
+      if (onto) { const o = onto.note; o.tips = [...(o.tips || []), { x: t.x, y: t.y }]; commit(before); selectNote(o, false); noteTip = o.tips.length - 1; break; }
+      const n = drag ? { id: uid(), x: a.w1.x, y: a.w1.y, text: 'Text', tips: [{ x: t.x, y: t.y }] } : { id: uid(), x: a.w0.x, y: a.w0.y, text: 'Text' };
       doc.notes.push(n); commit(before); selectNote(n, true); break;
     }
     case 'labelDrag': commit(a.before); break;
@@ -2653,8 +2664,8 @@ function selHTML() {
     const n = noteById(sel.id);
     return `<div class="sel-head"><span class="tag">T</span><span class="title">Text</span><button class="btn-danger" type="button" data-act="del">Delete</button></div>
       <textarea id="inNote" class="note-in" rows="3" aria-label="Text">${esc(n.text)}</textarea>
-      <div class="rules"><button type="button" class="rule" data-act="notearrow" aria-pressed="${!!n.tip}"><b>↙</b>Arrow</button></div>
-      <p class="hint">Drag the text to move it. With the text selected, drag the round handle at the arrow tip to point at something else. Use a new line for several lines of text.</p>`;
+      <div class="rules"><button type="button" class="rule" data-act="noteadd"><b>↙</b>Add arrow</button>${(n.tips || []).length ? `<button type="button" class="rule" data-act="noterem">Remove arrow</button>` : ''}</div>
+      <p class="hint">${(n.tips || []).length > 1 ? `${n.tips.length} arrows. ` : ''}Drag the text to move it. Drag a round handle to point that arrow at something else; Remove arrow takes the one you touched last. With Text you can also drag from another thing and let go on this text to add an arrow.</p>`;
   }
   const pid = sel.id, gs = gaps(pid);
   const angleFields = gs.map(j => j.editable
@@ -2771,7 +2782,7 @@ panel.addEventListener('click', e => {
   const b0 = e.target.closest('button');
   if (b0 && b0.dataset.act === 'pin') { togglePin(); return; }
   if (b0 && b0.dataset.act === 'split') { splitMeasured(); return; }
-  const MA = { notearrow: toggleNoteArrow, guide: toggleGuide, lockdist: lockMeasuredDistance, copy: copySelection, paste: pasteClipboard, dup: duplicateSelection, mdel: deleteMulti, selall: selectAll,
+  const MA = { noteadd: addNoteArrow, noterem: removeNoteArrow, guide: toggleGuide, lockdist: lockMeasuredDistance, copy: copySelection, paste: pasteClipboard, dup: duplicateSelection, mdel: deleteMulti, selall: selectAll,
     mclear: () => { multi = []; requestRender(true); }, fliph: () => flipSelection(true), flipv: () => flipSelection(false),
     mirror: () => { pick = { type: 'mirror' }; $('#pickText').textContent = PICK_TEXT.mirror(); $('#pickbar').hidden = false; requestRender(); } };
   if (b0 && MA[b0.dataset.act]) { e.preventDefault(); MA[b0.dataset.act](); requestRender(true); return; }
@@ -2918,6 +2929,7 @@ $('#newDraw').addEventListener('click', () => {
 });
 function openDoc(d) {
   d.cons = d.cons || []; d.circles = d.circles || []; d.arcs = d.arcs || []; d.strokes = d.strokes || []; d.labelOffs = d.labelOffs || {}; d.pins = d.pins || []; d.notes = d.notes || [];
+  for (const n of d.notes) if (n.tip) { n.tips = [n.tip]; delete n.tip; }
   doc = d; undoStack = []; redoStack = []; sel = null; action = null;
   if (pick) endPick();
   syncControls();
