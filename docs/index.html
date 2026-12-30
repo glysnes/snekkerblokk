@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "870ce60", "label": "30.12.2026 12:51"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "819b136", "label": "30.12.2026 13:21"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1042,7 +1042,8 @@ function render(target = ctx, W0, H0, opts = {}) {
   for (const id in doc.points) if (visPt(id)) drawJoint(g, id);
   const pairNo = new Map(); let pn = 0;
   for (const c of doc.cons) if (c.type === 'par' || c.type === 'perp' || c.type === 'eq') pairNo.set(c.id, ++pn);
-  for (const l of doc.lines) if (vis('line', l.id)) { drawLineLabel(g, l); drawGlyphs(g, l, pairNo); }
+  // merkene for regler (horizontal, vertical, ∥, ⊥, =) hjelper mens du tegner, men er bare støy på utskrift
+  for (const l of doc.lines) if (vis('line', l.id)) { drawLineLabel(g, l); if (!opts.export) drawGlyphs(g, l, pairNo); }
   drawRunDims(g);
   drawNotes(g, opts);
   if (action && action.type === 'noteNew') drawNotePreview(g);
@@ -1294,6 +1295,7 @@ function drawRunDims(g) {
   const runs = visibleRuns(); if (!runs.length) return;
   const B = bounds(), cx = (B.x0 + B.x1) / 2, cy = (B.y0 + B.y1) / 2;
   for (const r of runs) {
+    const others = doc.lines.filter(l => !r.includes(l) && vis('line', l.id));
     // endene av løpet og skjøtene i rekkefølge langs streken
     const ps = r.flatMap(l => [P(l.a), P(l.b)]);
     const a0 = P(r[0].a), b0 = P(r[0].b), L0 = Math.hypot(b0.x - a0.x, b0.y - a0.y), ux = (b0.x - a0.x) / L0, uy = (b0.y - a0.y) / L0;
@@ -1309,6 +1311,16 @@ function drawRunDims(g) {
     let qx = -(s1.y - s0.y) / sd, qy = (s1.x - s0.x) / sd;
     const sm = toS({ x: mx + nx, y: my + ny }), sc = toS({ x: mx, y: my });
     if ((sm.x - sc.x) * qx + (sm.y - sc.y) * qy < 0) { qx = -qx; qy = -qy; }
+    // velg siden der mållinja går klar av andre streker; likt: siden bort fra midten av tegningen
+    const crowd = side => {
+      let n = 0;
+      for (let i = 0; i <= 16; i++) {
+        const f = i / 16, p = { x: s0.x + (s1.x - s0.x) * f + qx * side * RUN_OFF, y: s0.y + (s1.y - s0.y) * f + qy * side * RUN_OFF };
+        if (others.some(l => projSeg(p, toS(P(l.a)), toS(P(l.b))).d < 14)) n++;
+      }
+      return n;
+    };
+    if (crowd(-1) < crowd(1)) { qx = -qx; qy = -qy; }
     const off = p => ({ x: p.x + qx * RUN_OFF, y: p.y + qy * RUN_OFF });
     g.save(); g.strokeStyle = C.measure; g.lineWidth = 1;
     g.setLineDash([2, 3]); g.globalAlpha = .6;
