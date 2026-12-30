@@ -1047,12 +1047,12 @@ function render(target = ctx, W0, H0, opts = {}) {
   for (const c of doc.circles) {
     const ce = toS(P(c.c)), rr = c.r * k();
     if (rr < 12 || !vis('circle', c.id) || (c.aux && !(sel && sel.id === c.id))) continue;
-    drawParts(g, ce.x, ce.y - rr - 13, 0, [{ text: c.name, color: C['ink-soft'] }, { text: 'Ø ' + fmtLen(2 * c.r), color: C.measure, hit: { kind: 'dia', circle: c.id } }], 'c:' + c.id);
+    drawParts(g, ce.x, ce.y - rr - 13, 0, [{ text: c.name, color: C['ink-soft'] }, { text: 'Ø ' + fmtLen(2 * c.r), color: C.measure, hit: { kind: 'dia', circle: c.id } }], 'c:' + c.id, { x: ce.x, y: ce.y - rr });
   }
   for (const A of doc.arcs) {
     if (!vis('arc', A.id) || (A.aux && !(sel && sel.id === A.id))) continue;
     const G = arcGeom(A), m = toS(G.mid), locked = doc.cons.some(c => c.type === 'rad' && c.arc === A.id);
-    drawParts(g, m.x + Math.cos(G.tm) * 24, m.y - Math.sin(G.tm) * 24, 0, [{ text: A.name, color: C['ink-soft'] }, { text: 'R ' + fmtLen(G.r), color: C.measure, filled: locked, hit: { kind: 'rad', arc: A.id } }], 'a:' + A.id);
+    drawParts(g, m.x + Math.cos(G.tm) * 24, m.y - Math.sin(G.tm) * 24, 0, [{ text: A.name, color: C['ink-soft'] }, { text: 'R ' + fmtLen(G.r), color: C.measure, filled: locked, hit: { kind: 'rad', arc: A.id } }], 'a:' + A.id, m);
   }
   const big = settings.tool === 'move' && !opts.export;
   const fx = fixedPts();
@@ -1135,8 +1135,9 @@ function drawGrid(g, W, H) {
 }
 // tegner en rad med små merkelapper; låste mål får fylt bakgrunn
 // key: navnet på merkelappen, så den kan dras til et annet sted (lagres i doc.labelOffs)
-function drawParts(g, cx, cy, rot, parts, key) {
-  if (labelQueue) { labelQueue.push({ cx, cy, rot, parts, key }); return; }
+// anchor: punktet på tingen merkelappen gjelder (på streken, buen …); brukes når den flyttes på utskrift
+function drawParts(g, cx, cy, rot, parts, key, anchor) {
+  if (labelQueue) { labelQueue.push({ cx, cy, rot, parts, key, anchor }); return; }
   const off = key && doc.labelOffs[key];
   if (off) {
     const ax = cx, ay = cy;
@@ -1222,21 +1223,26 @@ function placeLabels(g, queue, W, H) {
         for (let i = 0; i < DIRS; i++) {
           const a = i * 2 * Math.PI / DIRS, nx = L.x + Math.cos(a) * d, ny = L.y + Math.sin(a) * d, nb = boxAt(L, nx, ny);
           if (!free(nb)) continue;
-          const o = { x: L.x, y: L.y }, c = { x: nx, y: ny };
+          const o = L.anchor || { x: L.x, y: L.y }, c = { x: nx, y: ny };
           const cross = segs.filter(([p, q]) => segsCross(o, c, p, q)).length + leaders.filter(([p, q]) => segsCross(o, c, p, q)).length;
-          const score = d + cross * 70;
-          if (!best || score < best.score) best = { score, nx, ny, nb, cross };
+          // en strek gjennom et annet tall er verre enn en gjennom en strek
+          const thru = placed.filter(P0 => P0.x1 - P0.x0 > 10 && segHitsBox(o, c, { x0: P0.x0 + 2, x1: P0.x1 - 2, y0: P0.y0 + 2, y1: P0.y1 - 2 })).length;
+          const cross2 = cross + thru;
+          const score = d + cross * 60 + thru * 120;
+          if (!best || score < best.score) best = { score, nx, ny, nb, cross: cross2 };
         }
         if (best && best.cross === 0) break;
       }
-      if (best) { x = best.nx; y = best.ny; B = best.nb; moved = true; leaders.push([{ x: L.x, y: L.y }, { x, y }]); }
+      if (best) { x = best.nx; y = best.ny; B = best.nb; moved = true; leaders.push([L.anchor || { x: L.x, y: L.y }, { x, y }]); }
     }
     placed.push(B);
     if (moved) {
       // tynn strek fra der merkelappen hørte hjemme til kanten av den nye plassen
-      const dx = L.x - x, dy = L.y - y, t = Math.min((B.x1 - B.x0) / 2 / Math.max(Math.abs(dx), 1e-9), (B.y1 - B.y0) / 2 / Math.max(Math.abs(dy), 1e-9), 1);
-      g.save(); g.strokeStyle = C['ink-soft']; g.lineWidth = 0.8; line(g, { x: L.x, y: L.y }, { x: x + dx * t, y: y + dy * t });
-      g.beginPath(); g.arc(L.x, L.y, 1.6, 0, Math.PI * 2); g.fillStyle = C['ink-soft']; g.fill(); g.restore();
+      // fra tingen merkelappen gjelder, til kanten av boksen
+      const o = L.anchor || { x: L.x, y: L.y };
+      const dx = o.x - x, dy = o.y - y, t = Math.min((B.x1 - B.x0) / 2 / Math.max(Math.abs(dx), 1e-9), (B.y1 - B.y0) / 2 / Math.max(Math.abs(dy), 1e-9), 1);
+      g.save(); g.strokeStyle = C['ink-soft']; g.lineWidth = 0.8; line(g, o, { x: x + dx * t, y: y + dy * t });
+      g.beginPath(); g.arc(o.x, o.y, 2, 0, Math.PI * 2); g.fillStyle = C['ink-soft']; g.fill(); g.restore();
     }
     if (L.fixed) drawParts(g, L.cx, L.cy, L.rot, L.parts, L.key); else drawParts(g, x, y, L.rot, L.parts, null);
   }
@@ -1278,7 +1284,8 @@ function drawLineLabel(g, l) {
   const col = on ? C.select : C.measure;
   const parts = [{ text: l.name, color: C['ink-soft'] }, { text: fmtLen(lenOf(l)), color: col, filled: lenLocked, outline: on, hit: { kind: 'len', line: l.id } }];
   if (!isAxis(t) || angLocked) parts.push({ text: fmtAng(t), color: col, filled: angLocked, outline: on, hit: { kind: 'ang', line: l.id } });
-  drawParts(g, G.x, G.y, G.ang, parts, 'l:' + l.id);
+  const a = toS(P(l.a)), b = toS(P(l.b)), t0 = labelT(l);
+  drawParts(g, G.x, G.y, G.ang, parts, 'l:' + l.id, { x: a.x + (b.x - a.x) * t0, y: a.y + (b.y - a.y) * t0 });
 }
 /* ---------- tekst, med eller uten pil til det den forklarer ---------- */
 const NOTE_FONT = '500 15px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif', NOTE_LH = 19, NOTE_PAD = 7;
@@ -1440,7 +1447,7 @@ function drawJoint(g, pid) {
     drawParts(g, c.x + Math.cos(m) * R, c.y - Math.sin(m) * R, 0, [{
       text: fmtAng(j.deg), color: C.angle, filled: j.locked,
       hit: j.editable ? { kind: 'joint', p: pid, l1: j.u.line.id, l2: j.v.line.id } : null
-    }], 'j:' + pid + ':' + j.u.line.id + ':' + j.v.line.id);
+    }], 'j:' + pid + ':' + j.u.line.id + ':' + j.v.line.id, { x: c.x + Math.cos(m) * r, y: c.y - Math.sin(m) * r });
   }
 }
 
