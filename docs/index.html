@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "819b136", "label": "30.12.2026 13:21"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "1fb850a", "label": "30.12.2026 13:23"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1353,6 +1353,7 @@ function drawGlyphs(g, l, pairNo) {
 function drawJoint(g, pid) {
   const gs = gaps(pid); if (!gs.length) return;
   const c = toS(P(pid));
+  let arcNo = 0; // flere vinkler i samme punkt får hver sin radius, så du ser at det er to buer og ikke én stor
   for (const j of gs) {
     if (!vis('line', j.u.line.id) || !vis('line', j.v.line.id)) continue;
     if (Math.abs(j.deg - 90) < 0.05 && !j.locked) {
@@ -1365,7 +1366,7 @@ function drawJoint(g, pid) {
       }
       continue;
     }
-    const r = j.deg < 25 ? 34 : 22;
+    const r = (j.deg < 25 ? 34 : 22) + 10 * arcNo++;
     g.beginPath(); g.arc(c.x, c.y, r, -j.start, -(j.start + j.g), true);
     g.strokeStyle = C.angle; g.lineWidth = 1.5; g.stroke();
     const m = j.start + j.g / 2, R = r + 20;
