@@ -68,6 +68,8 @@ button{cursor:pointer}
 .menu-head{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--chrome-muted);font-weight:600;padding:8px 10px 4px}
 .menu-field{display:flex;flex-direction:column;gap:6px;padding:6px 8px 8px;font-size:12px;color:var(--chrome-muted)}
 .menu-field input{height:40px;border:1px solid var(--chrome-line);border-radius:8px;background:var(--paper);padding:0 10px;font-size:16px;color:var(--chrome-fg);-webkit-user-select:text;user-select:text}
+.brand-logo{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:4px 8px 8px}
+.brand-logo img{max-width:130px;height:40px;object-fit:contain;background:#fff;border-radius:6px;padding:2px}
 .menu-list{display:flex;flex-direction:column;gap:2px}
 .menu-item{min-height:42px;border:0;background:transparent;border-radius:8px;padding:6px 10px;text-align:left;font-size:15px;display:flex;flex-direction:column;justify-content:center;gap:1px}
 .menu-item small{font-size:12px;color:var(--chrome-muted)}
@@ -344,6 +346,12 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
           <button class="menu-toggle" type="button" id="autoBtn" aria-pressed="true"><span><b>Auto constraints</b><small>Horizontal and vertical lines get the constraint automatically</small></span><i></i></button>
           <button class="menu-toggle" type="button" id="penBtn" aria-pressed="false"><span><b>Pencil mode</b><small>The Pencil draws, your finger moves things. Turns on by itself when you use Apple Pencil.</small></span><i></i></button>
           <hr>
+          <div class="menu-head">Your company on prints</div>
+          <label class="menu-field"><span>Company name</span><input id="brandName" data-text="name" maxlength="60" spellcheck="false" autocomplete="off"></label>
+          <label class="menu-field"><span>Contact line, for example phone or email</span><input id="brandContact" data-text="contact" maxlength="90" spellcheck="false" autocomplete="off" autocapitalize="none"></label>
+          <div class="brand-logo"><img id="brandImg" alt="Your logo" hidden><button class="ctl" type="button" id="brandPick">Choose logo …</button><button class="ctl" type="button" id="brandDrop" hidden>Remove</button></div>
+          <input type="file" id="brandFile" accept="image/*" hidden>
+          <hr>
           <button class="menu-item" type="button" id="helpBtn">Help<small>How to use Snekkerblokk</small></button>
         </div>
       </div>
@@ -410,6 +418,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <p class="hint"><b>Dimension in the way?</b> Drag the dimension or angle wherever you want it, with Pencil or finger. Drag it back and it returns to its place. A short tap lets you type a new value.</p>
         <p class="hint"><b>Change a dimension:</b> tap the number in the drawing and type the value you want. The dimension is locked and the line changes. Locked dimensions have a coloured background.</p>
         <p class="hint"><b>Variables:</b> tap <b>Variables</b> at the top and give a dimension a name, for example width = 600. Wherever you set a length, angle, radius, diameter or distance you can then use the name instead of a number, also in a calculation: width/2 - 5. Tap <b>Variable</b> on the number pad to choose one. Dimensions set by a variable have their own colour and show the name in the drawing; prints show only the number. When you change the variable, everything that uses it follows. A variable can be a length, an angle (°) or a plain number (×), and can be calculated from other variables. You can also use sqrt, sin, cos, tan, asin, acos and atan, and write units, as in 5 mm or 2 m.</p>
+        <p class="hint"><b>Your company:</b> under Settings you can add a company name, a contact line and a logo. They are printed on every sheet instead of the Snekkerblokk name, and are saved on this device only.</p>
         <p class="hint"><b>Share a drawing:</b> tap the drawing name at the top and <b>Share drawing</b>. You send a link with the whole drawing inside it. The person who opens it gets their own copy to change, and can send it back the same way. Nothing you already have is replaced. The link opens in the browser. To get the drawing into Snekkerblokk on your Home Screen, copy the link and tap <b>Open shared link</b> there.</p>
         <p class="hint"><b>Locked or free:</b> lines in the same colour as the text (black, or white in dark mode) are locked by dimensions and constraints. Blue lines can still move, as in Fusion.</p>
         <p class="hint"><b>Constraints</b> decide how things relate: horizontal, vertical, parallel, perpendicular, equal length, midpoint. Select a line or a point and tap a constraint. Constraints hold while you drag with Move. Drag a line or a point to the middle of another line and a triangle appears: let go there and it stays in the middle, whatever you change. To let it loose, select the point and tap × at the constraint.</p>
@@ -2760,12 +2769,13 @@ function placePad(pad, inp) {
 const textpad = $('#textpad');
 let tpShift = false, tpRepeat = null;
 function openTextpad(inp) {
-  kpInput = inp; kpDirty = false; tpShift = inp.dataset.text !== 'var' && !inp.value;
+  const extra = { name: '&+', contact: '@+' }[inp.dataset.text] || '';
+  kpInput = inp; kpDirty = false; tpShift = !['var', 'contact'].includes(inp.dataset.text) && !inp.value;
   const key = (t, k = t, c = '', al = '') => `<button type="button" data-t="${esc(k)}"${c ? ` class="${c}"` : ''}${al ? ` aria-label="${al}"` : ''}>${esc(t)}</button>`;
   const area = inp.tagName === 'TEXTAREA', row = s => [...s].map(c => key(c)).join('');
   textpad.innerHTML = row('1234567890') + key('⌫', 'back', 'fn', 'Delete') + row('qwertyuiopå') + row('asdfghjkløæ') + key('⇧', 'shift', 'fn', 'Shift') + row('zxcvbnm') +
     (inp.dataset.text === 'var' ? key('_') + key('◀', 'left', 'fn', 'Move left') + key('▶', 'right', 'fn', 'Move right') : row(',.-')) +
-    (area ? key('↵', 'nl', 'fn nl', 'New line') : '') + key('space', ' ', area ? 'space short' : 'space') + key('OK', 'ok', 'ok') + (area ? '' : key('C', 'clear', 'fn', 'Clear'));
+    (area ? key('↵', 'nl', 'fn nl', 'New line') : '') + row(extra) + key('space', ' ', area || extra ? 'space short' : 'space') + key('OK', 'ok', 'ok') + (area ? '' : key('C', 'clear', 'fn', 'Clear'));
   setShift(tpShift); keypad.hidden = true; textpad.hidden = false; placePad(textpad, inp);
 }
 function setShift(on) {
@@ -3661,6 +3671,34 @@ cutBox.addEventListener('click', e => {
   settings.joinRuns = settings.joinRuns === false; scheduleSave();
   cutBox.innerHTML = statusHTML() + cutHTML();
 });
+// firmanavn, kontaktlinje og logo på utskriften. Logoen lagres for seg, så den ikke skrives på nytt for hver strek
+const LOGO_KEY = 'snekkerblokk.logo';
+let brandLogo = null;
+function setBrandLogo(url) {
+  brandLogo = null; $('#brandImg').hidden = $('#brandDrop').hidden = !url; $('#brandPick').textContent = url ? 'Change logo …' : 'Choose logo …';
+  if (!url) { $('#brandImg').removeAttribute('src'); return; }
+  const im = new Image(); im.onload = () => { brandLogo = im; }; im.src = url; $('#brandImg').src = url;
+}
+for (const [id, key] of [['#brandName', 'brandName'], ['#brandContact', 'brandContact']])
+  $(id).addEventListener('input', e => { settings[key] = e.target.value.trim(); scheduleSave(); });
+$('#brandPick').addEventListener('click', () => $('#brandFile').click());
+$('#brandDrop').addEventListener('click', () => { try { localStorage.removeItem(LOGO_KEY); } catch (e) {} setBrandLogo(null); });
+$('#brandFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  const src = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = src; await im.decode();
+    const q = Math.min(1, 700 / im.naturalWidth, 300 / im.naturalHeight), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.naturalWidth * q)); c.height = Math.max(1, Math.round(im.naturalHeight * q));
+    if (!im.naturalWidth) throw new Error('empty image');
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/png');
+    setBrandLogo(url);
+    try { localStorage.setItem(LOGO_KEY, url); } catch (err) { toast('The logo is used now, but there was no room to save it.'); }
+  } catch (err) { toast('That image could not be used. Try a PNG or JPEG.'); }
+  finally { URL.revokeObjectURL(src); }
+});
 $('#helpBtn').addEventListener('click', () => { closeMenus(); $('#helpOverlay').hidden = false; });
 $('#helpClose').addEventListener('click', () => { $('#helpOverlay').hidden = true; });
 
@@ -3918,12 +3956,18 @@ function buildPrintPage(sheetTitle, sub = '') {
   Object.assign(C, PRINT_COLORS); sel = null;
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, PW, PH);
   const M = 12 * mm, headH = 20 * mm, logo = 13 * mm;
-  // topptekst
-  drawLogo(g, M, M, logo);
-  const tx = M + logo + 4 * mm;
+  // topptekst: firmaet ditt når det er satt under Settings, ellers Snekkerblokk
+  const own = settings.brandName || '', contact = settings.brandContact || '';
+  let logoW = logo;
+  if (brandLogo) {
+    const q = Math.min(45 * mm / brandLogo.naturalWidth, logo / brandLogo.naturalHeight), lh = brandLogo.naturalHeight * q;
+    logoW = brandLogo.naturalWidth * q; g.drawImage(brandLogo, M, M + (logo - lh) / 2, logoW, lh);
+  } else if (own) logoW = 0; else drawLogo(g, M, M, logo);
+  const tx = M + (logoW ? logoW + 4 * mm : 0);
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   g.fillStyle = C['ink-soft']; g.font = `600 ${3 * mm}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`;
-  g.fillText('SNEKKERBLOKK', tx, M + 4 * mm);
+  if (own) { g.fillStyle = C.ink; g.font = `600 ${4 * mm}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`; }
+  g.fillText(own || (brandLogo ? '' : 'SNEKKERBLOKK'), tx, M + 4 * mm, PW - tx - M - 42 * mm);
   g.fillStyle = C.ink; g.font = `700 ${7 * mm}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`;
   const fullTitle = (sheetTitle != null ? sheetTitle : doc.name) || 'Untitled';
   let title = fullTitle;
@@ -3946,6 +3990,7 @@ function buildPrintPage(sheetTitle, sub = '') {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.beginPath(); g.roundRect(fx, fy, fw, fh, rad); g.strokeStyle = C.ink; g.lineWidth = 0.5 * mm; g.stroke();
   // høyre side av topptekst: dato, rute og målestokk
+  if (contact) { g.textAlign = 'left'; g.fillStyle = C['ink-soft']; g.font = `500 ${3.4 * mm}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`; g.fillText(contact, M + 2 * mm, PH - M + 5 * mm, PW - 2 * M); }
   g.textAlign = 'right'; g.fillStyle = C.ink; g.font = `500 ${3.6 * mm}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`;
   g.fillText(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), PW - M, M + 5 * mm);
   g.fillStyle = C['ink-soft']; g.font = `400 ${3.2 * mm}px "IBM Plex Mono", ui-monospace, monospace`;
@@ -4193,6 +4238,8 @@ panel.hidden = true;
 openDoc(startDoc);
 if (!store.drawings[doc.id]) flushSave();
 syncControls();
+$('#brandName').value = settings.brandName || ''; $('#brandContact').value = settings.brandContact || '';
+try { setBrandLogo(localStorage.getItem(LOGO_KEY)); } catch (e) {}
 takeHash();
 { const sp = $('#splash'); sp.addEventListener('pointerdown', () => sp.remove()); sp.addEventListener('animationend', e => { if (e.animationName === 'splashOut') sp.remove(); }); }
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
