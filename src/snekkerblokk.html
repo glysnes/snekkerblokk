@@ -425,6 +425,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
       <label class="menu-field"><span>Title on the sheet</span><input id="printTitle" data-text="1" spellcheck="false" autocomplete="off"></label>
       <div class="rules" id="printScope"><button type="button" class="rule" data-scope="parts">One sheet per part</button><button type="button" class="rule" data-scope="sel">Selection</button><button type="button" class="rule" data-scope="all">Whole drawing</button></div>
       <button type="button" class="rule" id="printGuides" aria-pressed="true"><b>┄</b>Show guides</button>
+      <button type="button" class="rule" id="printReal" aria-pressed="false" hidden><b>1:1</b>Real size</button>
     </div>
     <div id="printTidy"></div>
     <div id="imgPages" class="pages"></div><p class="hint" id="pageCount"></p>
@@ -1109,6 +1110,7 @@ function setJoint(pid, l1, l2, v, ex) {
 function incident(pid) {
   const p = P(pid), out = [];
   for (const l of doc.lines) {
+    if (isStub(l)) continue;
     if (l.a === pid || l.b === pid) {
       const o = otherEnd(l, pid);
       out.push({ line: l, ang: Math.atan2(-(o.y - p.y), o.x - p.x) });
@@ -1274,11 +1276,14 @@ function cleanup() {
 }
 // punkter så tett at de var ment å være ett (men ikke tettere enn at små streker får være i fred)
 const looseTol = l => Math.min(0.1, 0.2 * lenOf(l));
+// rester kortere enn en millimeter, for eksempel etter klipping: de gjemmer seg under punktet, men gir vinkler og deler
+const isStub = l => lenOf(l) < 0.09 && !doc.cons.some(c => c.type === 'len' && c.l === l.id);
 function untidy() {
   const ids = Object.keys(doc.points), tol = {}, fx = fixedPts();
   const used = (id, t) => { tol[id] = Math.min(tol[id] ?? 0.1, t); };
-  for (const l of doc.lines) { used(l.a, looseTol(l)); used(l.b, looseTol(l)); }
-  const joined = (a, b) => doc.lines.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a)) || doc.cons.some(c => c.type === 'ppdist' && [c.p, c.p2].includes(a) && [c.p, c.p2].includes(b));
+  const stubs = doc.lines.filter(isStub);
+  for (const l of doc.lines) { const t = isStub(l) ? 0.1 : looseTol(l); used(l.a, t); used(l.b, t); }
+  const joined = (a, b) => doc.lines.some(l => !isStub(l) && (l.a === a && l.b === b) || (l.a === b && l.b === a)) || doc.cons.some(c => c.type === 'ppdist' && [c.p, c.p2].includes(a) && [c.p, c.p2].includes(b));
   const rank = id => (fx.has(id) ? 100 : 0) + degree(id), weld = new Map();
   for (const a of ids.sort((x, y) => rank(y) - rank(x))) {
     if (weld.has(a) || !(a in tol)) continue;
@@ -1287,11 +1292,11 @@ function untidy() {
   }
   // streker som da får samme ender, ligger oppå hverandre
   const at = id => weld.get(id) || id, seen = new Map(), dup = new Map();
-  for (const l of [...doc.lines].sort((p, q) => !!p.aux - !!q.aux)) { const key = [at(l.a), at(l.b)].sort().join('|'); if (seen.has(key)) dup.set(l.id, seen.get(key)); else seen.set(key, l.id); }
-  return { weld, dup, any: weld.size > 0 || dup.size > 0 };
+  for (const l of [...doc.lines].sort((p, q) => !!p.aux - !!q.aux)) { if (at(l.a) === at(l.b)) continue; const key = [at(l.a), at(l.b)].sort().join('|'); if (seen.has(key)) dup.set(l.id, seen.get(key)); else seen.set(key, l.id); }
+  return { weld, dup, stubs: stubs.filter(l => at(l.a) === at(l.b)).length, any: weld.size > 0 || dup.size > 0 };
 }
 function tidyUp() {
-  const { weld, dup, any } = untidy(); if (!any) return;
+  const { weld, dup, stubs, any } = untidy(); if (!any) return;
   const before = snapshot();
   for (const c of doc.cons) for (const key of ['l', 'l2']) if (dup.has(c[key])) c[key] = dup.get(c[key]);
   for (const p of doc.pins) for (const m of p.type === 'dist' ? [p.a, p.b] : [p]) if (m.type === 'line' && dup.has(m.id)) m.id = dup.get(m.id);
@@ -1303,11 +1308,11 @@ function tidyUp() {
   cleanup();
   if (!solve()) { restore(before); toast('Could not tidy up: the constraints pull these points apart.'); requestRender(true); return; }
   validateSel(); commit(before);
-  toast([dup.size ? `Removed ${dup.size} double ${dup.size === 1 ? 'line' : 'lines'}.` : '', weld.size ? `Joined ${weld.size} loose ${weld.size === 1 ? 'point' : 'points'}.` : '', 'Undo brings it back.'].filter(Boolean).join(' '), 5000);
+  toast([dup.size ? `Removed ${dup.size} double ${dup.size === 1 ? 'line' : 'lines'}.` : '', stubs ? `Removed ${stubs} tiny leftover ${stubs === 1 ? 'line' : 'lines'}.` : '', weld.size > stubs ? `Joined ${weld.size - stubs} loose ${weld.size - stubs === 1 ? 'point' : 'points'}.` : '', 'Undo brings it back.'].filter(Boolean).join(' '), 5000);
 }
 function tidyHTML() {
-  const { weld, dup, any } = untidy(); if (!any) return '';
-  const what = [dup.size ? `${dup.size} ${dup.size === 1 ? 'line lies' : 'lines lie'} on top of another` : '', weld.size ? `${weld.size} ${weld.size === 1 ? 'point almost meets' : 'points almost meet'} another` : ''].filter(Boolean).join(', and ');
+  const { weld, dup, stubs, any } = untidy(), loose = weld.size - stubs; if (!any) return '';
+  const what = [dup.size ? `${dup.size} ${dup.size === 1 ? 'line lies' : 'lines lie'} on top of another` : '', stubs ? `${stubs} leftover ${stubs === 1 ? 'line is' : 'lines are'} shorter than 1 mm` : '', loose > 0 ? `${loose} ${loose === 1 ? 'point almost meets' : 'points almost meet'} another` : ''].filter(Boolean).join(', and ');
   return `<div class="rules"><p class="hint">${what}.</p><button type="button" class="rule" data-act="tidy">Tidy up</button></div>`;
 }
 document.addEventListener('click', e => {
@@ -3885,9 +3890,28 @@ function makePrintPage(only = null, sheetTitle = null, guides = true, sub = '') 
   printing = true;
   try { return buildPrintPage(sheetTitle, sub); } finally { printing = false; printOnly = null; printPts = null; }
 }
+// målestokk på arket: den største standardmålestokken som får plass, på liggende eller stående ark.
+// n er papir : virkelighet som 1:n, så små deler (n < 1) forstørres. Med «Real size» stopper det på 1:1.
+const PRINT_SCALES = [0.05, 0.1, 0.125, 1 / 6, 0.2, 0.25, 1 / 3, 0.4, 0.5, 1 / 1.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 250, 500, 1000];
+const scaleText = n => n < 1 ? `${+(1 / n).toFixed(1)}:1` : `1:${n}`;
+function printFit(mm, S, pad) {
+  if (!bounds()) return null;
+  const fits = n => {
+    const z = 10 * mm / (PX_PER_CM * S * n), B = boundsWithLabels(z), q = PX_PER_CM * z, w = (B.x1 - B.x0) * q, h = (B.y1 - B.y0) * q;
+    const room = (pw, ph) => w <= (pw - 24) * mm / S - pad * 2 && h <= (ph - 44) * mm / S - pad * 2;
+    const land = room(297, 210), port = room(210, 297);
+    return land || port ? { n, z, B, landscape: land && port ? w >= h : land } : null;
+  };
+  const find = list => { for (const n of list) { const F = fits(n); if (F) return F; } return null; };
+  const best = find(PRINT_SCALES);
+  let F = settings.printReal ? find(PRINT_SCALES.filter(n => n >= 1)) : best;
+  for (let n = 2000; !F && n < 1e7; n *= 2) F = fits(n);
+  return F && { ...F, canEnlarge: !!best && best.n < 1 };
+}
 function buildPrintPage(sheetTitle, sub = '') {
-  const B0 = bounds(), Bl = B0 && boundsWithLabels(1), landscape = !Bl || (Bl.x1 - Bl.x0) >= (Bl.y1 - Bl.y0);
-  const mm = 200 / 25.4, PW = Math.round((landscape ? 297 : 210) * mm), PH = Math.round((landscape ? 210 : 297) * mm);
+  const mm = 200 / 25.4, S = 2.4, pad = 36;
+  const F = printFit(mm, S, pad), landscape = !F || F.landscape;
+  const PW = Math.round((landscape ? 297 : 210) * mm), PH = Math.round((landscape ? 210 : 297) * mm);
   const cv = document.createElement('canvas'); cv.width = PW; cv.height = PH;
   const g = cv.getContext('2d');
   const savedC = { ...C }, savedView = { ...view }, savedSel = sel;
@@ -3909,18 +3933,8 @@ function buildPrintPage(sheetTitle, sub = '') {
   g.fillText(title, tx, M + 11.5 * mm);
   if (sub) { g.fillStyle = C.angle; g.font = `600 ${3.6 * mm}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`; g.fillText(sub, tx, M + 17 * mm); }
   // innhold i rammen
-  const fx = M, fy = M + headH, fw = PW - 2 * M, fh = PH - M - fy, rad = 5 * mm, S = 2.4;
-  const cw = fw / S, ch = fh / S, pad = 40;
-  // målestokk: den største standardmålestokken som får plass, aldri større enn virkelig størrelse (1:1),
-  // så du kan måle på arket med linjal når det skrives ut i 100 %
-  const zFor = ratio => 10 * mm / (PX_PER_CM * S * ratio);
-  const F = fitZoom(cw - pad * 2, ch - pad * 2, zFor(1));
-  let scaleN = null;
-  if (F) {
-    const fit = 10 * mm / (PX_PER_CM * S * F.z);
-    scaleN = [1, 2, 2.5, 3, 4, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(r => r >= fit - 1e-6) || Math.ceil(fit);
-    F.z = zFor(scaleN);
-  }
+  const fx = M, fy = M + headH, fw = PW - 2 * M, fh = PH - M - fy, rad = 5 * mm;
+  const cw = fw / S, ch = fh / S;
   if (F) {
     const B = F.B;
     view.z = F.z;
@@ -3935,10 +3949,10 @@ function buildPrintPage(sheetTitle, sub = '') {
   g.textAlign = 'right'; g.fillStyle = C.ink; g.font = `500 ${3.6 * mm}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`;
   g.fillText(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), PW - M, M + 5 * mm);
   g.fillStyle = C['ink-soft']; g.font = `400 ${3.2 * mm}px "IBM Plex Mono", ui-monospace, monospace`;
-  g.fillText(`1 square = ${fmtLen(doc.rute)}${scaleN ? ' · scale 1:' + scaleN + (scaleN === 1 ? ' (real size)' : '') : ''}`, PW - M, M + 10.5 * mm);
-  g.fillText(`Dimensions in ${unitName()}${scaleN ? ' · print at 100 % to measure' : ''}`, PW - M, M + 15 * mm);
+  g.fillText(`1 square = ${fmtLen(doc.rute)}${F ? ' · scale ' + scaleText(F.n) + (F.n === 1 ? ' (real size)' : F.n < 1 ? ' (enlarged)' : '') : ''}`, PW - M, M + 10.5 * mm);
+  g.fillText(`Dimensions in ${unitName()}${F && F.n >= 1 ? ' · print at 100 % to measure' : ''}`, PW - M, M + 15 * mm);
   Object.assign(C, savedC); view = savedView; sel = savedSel;
-  return { cv, landscape };
+  return { cv, landscape, scale: F && F.n, canEnlarge: !!F && F.canEnlarge };
 }
 // en enkel PDF med ett A4-ark der hele siden er ett JPEG-bilde
 // en PDF med ett A4-ark per side, der hvert ark er ett JPEG-bilde
@@ -4077,6 +4091,8 @@ function refreshPrint() {
     });
   } else printPages = [makePrintPage(printScope === 'sel' ? printSel : null, title, guides)];
   $('#printGuides').setAttribute('aria-pressed', String(guides));
+  $('#printReal').hidden = !printPages.some(pg => pg.canEnlarge);
+  $('#printReal').setAttribute('aria-pressed', String(!!settings.printReal));
   $('#printTidy').innerHTML = tidyHTML();
   $('#imgPages').innerHTML = '';
   printPages.forEach((pg, i) => { const im = new Image(); im.alt = `Preview of sheet ${i + 1}`; im.src = pg.cv.toDataURL('image/jpeg', 0.85); $('#imgPages').appendChild(im); });
@@ -4098,6 +4114,7 @@ $('#imgBtn').addEventListener('click', () => {
   requestRender();
 });
 $('#printGuides').addEventListener('click', () => { settings.printGuides = settings.printGuides === false; scheduleSave(); refreshPrint(); });
+$('#printReal').addEventListener('click', () => { settings.printReal = !settings.printReal; scheduleSave(); refreshPrint(); });
 $('#printScope').addEventListener('click', e => { const b = e.target.closest('[data-scope]'); if (!b) return; printScope = b.dataset.scope; refreshPrint(); });
 $('#printTitle').addEventListener('input', () => { clearTimeout(printTimer); printTimer = setTimeout(refreshPrint, 350); });
 $('#savePdf').addEventListener('click', async () => {
