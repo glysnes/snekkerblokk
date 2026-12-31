@@ -335,7 +335,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <div class="menu right" id="setMenu" hidden>
           <label class="menu-row"><span>1 square is</span>
             <select id="ruteSel" aria-label="Size of one grid square">
-              <option value="1">1 cm</option><option value="2">2 cm</option><option value="5">5 cm</option>
+              <option value="0.1">1 mm</option><option value="0.5">5 mm</option><option value="1">1 cm</option><option value="2">2 cm</option><option value="5">5 cm</option>
               <option value="10">10 cm</option><option value="20">20 cm</option><option value="25">25 cm</option>
               <option value="50">50 cm</option><option value="100">1 m</option>
             </select></label>
@@ -412,7 +412,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <p class="hint"><b>Variables:</b> tap <b>Variables</b> at the top and give a dimension a name, for example width = 600. Wherever you set a length, angle, radius, diameter or distance you can then use the name instead of a number, also in a calculation: width/2 - 5. Tap <b>Variable</b> on the number pad to choose one. Dimensions set by a variable have their own colour and show the name in the drawing; prints show only the number. When you change the variable, everything that uses it follows. A variable can be a length, an angle (°) or a plain number (×), and can be calculated from other variables. You can also use sqrt, sin, cos, tan, asin, acos and atan, and write units, as in 5 mm or 2 m.</p>
         <p class="hint"><b>Share a drawing:</b> tap the drawing name at the top and <b>Share drawing</b>. You send a link with the whole drawing inside it. The person who opens it gets their own copy to change, and can send it back the same way. Nothing you already have is replaced. The link opens in the browser. To get the drawing into Snekkerblokk on your Home Screen, copy the link and tap <b>Open shared link</b> there.</p>
         <p class="hint"><b>Locked or free:</b> lines in the same colour as the text (black, or white in dark mode) are locked by dimensions and constraints. Blue lines can still move, as in Fusion.</p>
-        <p class="hint"><b>Constraints</b> decide how things relate: horizontal, vertical, parallel, perpendicular, equal length, midpoint. Select a line or a point and tap a constraint. Constraints hold while you drag with Move.</p>
+        <p class="hint"><b>Constraints</b> decide how things relate: horizontal, vertical, parallel, perpendicular, equal length, midpoint. Select a line or a point and tap a constraint. Constraints hold while you drag with Move. Drag a line or a point to the middle of another line and a triangle appears: let go there and it stays in the middle, whatever you change. To let it loose, select the point and tap × at the constraint.</p>
         <p class="hint">Lengths are measured point to point along the line. Allow for material thickness yourself. Saw angles are measured from a square cut (0°).</p>
         <p class="hint version" id="versionLine"></p>
     </div>
@@ -992,8 +992,8 @@ function noFlip(prev, ids, exempt = []) {
     if (ids.includes(l.a) || ids.includes(l.b) || exempt.includes(l.id)) continue;
     const a0 = prev[l.a], b0 = prev[l.b]; if (!a0 || !b0) continue;
     const ox = b0.x - a0.x, oy = b0.y - a0.y, v = vec(l);
-    if (Math.hypot(ox, oy) < 0.5) continue;
-    if (ox * v.x + oy * v.y <= 0 || Math.hypot(v.x, v.y) < 0.5) return false;
+    if (Math.hypot(ox, oy) < 0.05) continue;
+    if (ox * v.x + oy * v.y <= 0 || Math.hypot(v.x, v.y) < 0.05) return false;
   }
   return true;
 }
@@ -1113,7 +1113,7 @@ function incident(pid) {
       out.push({ line: l, ang: Math.atan2(-(o.y - p.y), o.x - p.x) });
     } else {
       const a = P(l.a), b = P(l.b), q = projSeg(p, a, b);
-      if (q.t > 0.001 && q.t < 0.999 && q.d < 0.3) {
+      if (q.t > 0.001 && q.t < 0.999 && q.d < Math.min(0.3, 0.01 * lenOf(l))) {
         // retningen til selve streken: punktet kan ligge en hårsbredd utenfor, og da blir vinkelen fra punktet til endene feil
         const t = Math.atan2(-(b.y - a.y), b.x - a.x);
         out.push({ line: l, ang: t > 0 ? t - Math.PI : t + Math.PI, through: true });
@@ -1142,6 +1142,36 @@ function gaps(pid) {
 }
 
 /* ---------- fest/snap ---------- */
+// steget når rutenettet er av: 5 mm, men 1 mm når du har zoomet så langt inn at 5 mm blir hakkete
+const freeStep = () => 0.5 * k() > 8 ? 0.1 : 0.5;
+const landTol = () => Math.min(0.1, 8 / k());
+const toStep = (v, st) => Math.round(v / st) * st;
+const midOf = l => { const a = P(l.a), b = P(l.b); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+// nærmeste midtpunkt på en strek som ikke henger sammen med punktene i «skip»
+function midNear(p, r, skip) {
+  let best = null, bd = r;
+  for (const l of doc.lines) {
+    if (skip.includes(l.a) || skip.includes(l.b)) continue;
+    const m = midOf(l), d = Math.hypot(m.x - p.x, m.y - p.y);
+    if (d < bd) { bd = d; best = { ...m, kind: 'mid', lid: l.id, d }; }
+  }
+  return best;
+}
+// ligger punktet der det skulle feste seg? (andre regler kan ha holdt det igjen)
+function landed(pid, s) {
+  const p = P(pid), l = s && lineById(s.lid); if (!p || !l || l.a === pid || l.b === pid) return false;
+  if (s.kind === 'mid') { const m = midOf(l); return Math.hypot(m.x - p.x, m.y - p.y) < landTol(); }
+  return s.kind === 'line' && projSeg(p, P(l.a), P(l.b)).d < landTol();
+}
+// sluppet på en strek eller midt på den: punktet festes der og følger streken videre
+function attachSnap(pid, s) {
+  if (isFixed(pid) || !landed(pid, s)) return;
+  const on = c => c.p === pid && c.l === s.lid && (c.type === 'mid' || c.type === 'online');
+  if (doc.cons.some(c => on(c) && (c.type === 'mid' || s.kind === 'line'))) return;
+  const old = doc.cons, prev = savePos();
+  doc.cons = [...old.filter(c => !on(c)), { id: uid(), type: s.kind === 'mid' ? 'mid' : 'online', p: pid, l: s.lid }];
+  if (!solveWithHold(linePts(s.lid), new Set([pid]))) { doc.cons = old; loadPos(prev); }
+}
 function snapPos(w, opt = {}) {
   const r = hitR() / k();
   let best = null, bd = r;
@@ -1169,7 +1199,7 @@ function snapPos(w, opt = {}) {
   let res;
   if (settings.snap) { const g = doc.rute; res = { x: Math.round(w.x / g) * g, y: Math.round(w.y / g) * g, kind: 'grid' }; }
   else {
-    res = { x: Math.round(w.x * 2) / 2, y: Math.round(w.y * 2) / 2, kind: 'free' };
+    const st = freeStep(); res = { x: toStep(w.x, st), y: toStep(w.y, st), kind: 'free' };
     for (const f of (opt.from || [])) {
       const t = Math.abs(rawAng(f, res));
       if (Math.min(t, 180 - t) < 2) res.y = f.y; else if (Math.abs(t - 90) < 2) res.x = f.x;
@@ -1379,6 +1409,11 @@ function render(target = ctx, W0, H0, opts = {}) {
       for (let i = -9; i <= 6; i += 5) { g.moveTo(s.x + i, s.y + 9); g.lineTo(s.x + i + 4, s.y + 14); }
       g.moveTo(s.x - 6, s.y + 9); g.lineTo(s.x, s.y); g.lineTo(s.x + 6, s.y + 9); g.stroke();
     }
+    // festet midt på en strek: en liten trekant, som i andre tegneprogrammer
+    if (!opts.export && doc.cons.some(c => c.type === 'mid' && c.p === id)) {
+      g.strokeStyle = C['ink-soft']; g.lineWidth = 1.4; g.beginPath();
+      g.moveTo(s.x, s.y - 12); g.lineTo(s.x + 11, s.y + 7); g.lineTo(s.x - 11, s.y + 7); g.closePath(); g.stroke();
+    }
     if (isCenter(id) && !on && !doc.lines.some(l => l.a === id || l.b === id)) {
       g.strokeStyle = C['ink-soft']; g.lineWidth = 1.5; g.beginPath();
       g.moveTo(s.x - 6, s.y); g.lineTo(s.x + 6, s.y); g.moveTo(s.x, s.y - 6); g.lineTo(s.x, s.y + 6); g.stroke();
@@ -1414,7 +1449,8 @@ function render(target = ctx, W0, H0, opts = {}) {
     g.font = FONT; const w = g.measureText(txt).width + 10;
     drawParts(g, b.x + 16 + w / 2, b.y - 22, 0, [{ text: txt, color: C.select }]);
     snapRing(g, action.end);
-  } else if (hover && DRAW_TOOLS.includes(settings.tool)) snapRing(g, hover);
+  } else if (action && action.snaps && action.snaps.length) { for (const o of action.snaps) if (P(o.pid)) snapRing(g, { ...P(o.pid), kind: o.s.kind }); }
+  else if (hover && DRAW_TOOLS.includes(settings.tool)) snapRing(g, hover);
   else if (trimHover && settings.tool === 'trim' && !action) drawTrimPreview(g, trimHover);
 }
 function line(g, a, b) { g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
@@ -1422,8 +1458,8 @@ function snapRing(g, p) {
   const s = toS(p);
   g.strokeStyle = C.select; g.lineWidth = 1.5;
   if (p.kind === 'mid') {
-    g.beginPath(); g.moveTo(s.x, s.y - 8); g.lineTo(s.x + 7, s.y + 5); g.lineTo(s.x - 7, s.y + 5); g.closePath(); g.stroke();
-    drawParts(g, s.x, s.y - 20, 0, [{ text: 'mid', color: C.select }]);
+    g.lineWidth = 2.4; g.beginPath(); g.moveTo(s.x, s.y - 17); g.lineTo(s.x + 16, s.y + 10); g.lineTo(s.x - 16, s.y + 10); g.closePath(); g.stroke();
+    drawParts(g, s.x, s.y - 29, 0, [{ text: 'mid', color: C.select }]);
     return;
   }
   g.beginPath(); g.arc(s.x, s.y, p.kind === 'point' ? 9 : 5, 0, Math.PI * 2); g.stroke();
@@ -1785,7 +1821,8 @@ function drawJoint(g, pid) {
 }
 
 /* ---------- visning ---------- */
-function clampZ(z) { return Math.max(0.05, Math.min(40, z)); }
+const MAX_Z = 400; // 1 mm blir 80 punkter på skjermen
+function clampZ(z) { return Math.max(0.05, Math.min(MAX_Z, z)); }
 function zoomAt(sx, sy, factor) {
   const w = toW(sx, sy); view.z = clampZ(view.z * factor);
   view.ox = sx - w.x * k(); view.oy = sy - w.y * k();
@@ -1857,14 +1894,14 @@ function fitZoom(w, h, maxZ) {
   let B = bounds(); if (!B) return null;
   let z = 1;
   for (let i = 0; i < 3; i++) {
-    z = Math.min(w / Math.max(1, (B.x1 - B.x0) * PX_PER_CM), h / Math.max(1, (B.y1 - B.y0) * PX_PER_CM), maxZ);
+    z = Math.min(w / Math.max(1e-3, (B.x1 - B.x0) * PX_PER_CM), h / Math.max(1e-3, (B.y1 - B.y0) * PX_PER_CM), maxZ);
     B = boundsWithLabels(z);
   }
   return { z, B };
 }
 function fitView() {
   const A = freeArea(), pad = 60, aw = Math.max(80, A.right - A.left - pad * 2), ah = Math.max(80, A.bottom - A.top - pad * 2);
-  const F = fitZoom(aw, ah, 40);
+  const F = fitZoom(aw, ah, MAX_Z);
   if (!F) { view.z = 1; view.ox = (A.left + A.right) / 2; view.oy = (A.top + A.bottom) / 2; requestRender(); return; }
   const B = F.B;
   view.z = clampZ(F.z);
@@ -2187,7 +2224,7 @@ function drawMeasure(g, m = measure, active = true) {
     for (const A of M.angles) {
       const c = toS(A);
       // bare vinkler mellom deler av strekene som finnes: der en strek slutter i krysset, er det ingenting på den andre siden
-      const ends = (l, dir) => [[l.b, dir], [l.a, dir + Math.PI]].map(([p, t]) => ({ t: norm2pi(t), on: Math.hypot(P(p).x - A.x, P(p).y - A.y) > 0.1 }));
+      const ends = (l, dir) => [[l.b, dir], [l.a, dir + Math.PI]].map(([p, t]) => ({ t: norm2pi(t), on: Math.hypot(P(p).x - A.x, P(p).y - A.y) > Math.min(0.1, 0.02 * lenOf(l)) }));
       const rays = [...ends(M.l, A.du), ...ends(A.other, A.dw)].sort((p, q) => p.t - q.t);
       const secs = rays.map((r, i) => { const q = rays[(i + 1) % 4]; return { s0: r.t, s1: i === 3 ? q.t + 2 * Math.PI : q.t, on: r.on && q.on }; }).filter(s => s.on).slice(0, 2);
       for (let i = 0; i < secs.length; i++) {
@@ -2928,7 +2965,7 @@ canvas.addEventListener('pointermove', e => {
     }
     case 'dragGroup': {
       let dx = w.x - action.w0.x, dy = w.y - action.w0.y;
-      const st = settings.snap ? doc.rute : 0.5;
+      const st = settings.snap ? doc.rute : freeStep();
       dx = Math.round(dx / st) * st; dy = Math.round(dy / st) * st;
       if (action.p0.length) dragPoints(action.p0.map(p => ({ id: p.id, x: p.x + dx, y: p.y + dy })));
       for (const o of action.s0pts) o.st.pts = o.pts.map(p => ({ x: p.x + dx, y: p.y + dy }));
@@ -2963,11 +3000,12 @@ canvas.addEventListener('pointermove', e => {
       const s = snapPos(w, { exclude: action.pid, from });
       action.target = s.pid || null;
       dragPoints([{ id: action.pid, x: s.x, y: s.y }]);
+      action.snaps = s.pid ? [{ pid: action.pid, s }] : landed(action.pid, s) ? [{ pid: action.pid, s }] : [];
       requestRender(true); break;
     }
     case 'dragArc': {
       // dra i buen: den går alltid gjennom pennen, endepunktene står
-      const A = arcById(action.arc), m = { x: Math.round(w.x * 2) / 2, y: Math.round(w.y * 2) / 2 };
+      const A = arcById(action.arc), m = { x: toStep(w.x, freeStep()), y: toStep(w.y, freeStep()) };
       const at = arcThrough(P(A.a), P(A.b), m);
       if (!at || Math.hypot(at.c.x - m.x, at.c.y - m.y) > 1e5) break;
       if (at.swap) { const t = A.a; A.a = A.b; A.b = t; }
@@ -2975,7 +3013,7 @@ canvas.addEventListener('pointermove', e => {
       requestRender(true); break;
     }
     case 'dragCircle': {
-      const c = circById(action.circle), ce = P(c.c), st = settings.snap ? doc.rute / 2 : 0.5;
+      const c = circById(action.circle), ce = P(c.c), st = settings.snap ? doc.rute / 2 : freeStep();
       if (c.ex) { toast(`The diameter is set by “${c.ex}”. Change the variable, or type a number to drag freely.`); break; }
       c.r = Math.max(st, Math.round(Math.hypot(w.x - ce.x, w.y - ce.y) / st) * st);
       if (doc.cons.some(x => x.circle === c.id)) solve(new Set(), [], new Set([c.c]));
@@ -2983,10 +3021,17 @@ canvas.addEventListener('pointermove', e => {
     }
     case 'dragLine': {
       let dx = w.x - action.w0.x, dy = w.y - action.w0.y;
-      const st = settings.snap ? doc.rute : 0.5;
+      const st = settings.snap ? doc.rute : freeStep();
       dx = Math.round(dx / st) * st; dy = Math.round(dy / st) * st;
       const l = action.line;
       dragPoints([{ id: l.a, x: action.a0.x + dx, y: action.a0.y + dy }, { id: l.b, x: action.b0.x + dx, y: action.b0.y + dy }]);
+      // kommer en ende nær midten av en annen strek, legges hele streken så enden treffer midten
+      const ends = [l.a, l.b], near = ends.map(pid => midNear(P(pid), hitR() / k() * 0.8, ends)).filter(Boolean).sort((p, q) => p.d - q.d)[0];
+      if (near) {
+        const pid = ends.reduce((p, q) => Math.hypot(P(p).x - near.x, P(p).y - near.y) <= Math.hypot(P(q).x - near.x, P(q).y - near.y) ? p : q), mx = near.x - P(pid).x, my = near.y - P(pid).y;
+        dragPoints(ends.map(id => ({ id, x: P(id).x + mx, y: P(id).y + my })));
+      }
+      action.snaps = ends.map(pid => ({ pid, s: midNear(P(pid), landTol(), ends) })).filter(o => o.s);
       requestRender(true); break;
     }
   }
@@ -3032,7 +3077,7 @@ function endPointer(e) {
       if (dpx < 8) { tapSelect(sp); break; }
       const before = snapshot();
       if (a.shape === 'circle') {
-        const st = settings.snap ? doc.rute / 2 : 0.5;
+        const st = settings.snap ? doc.rute / 2 : freeStep();
         const r = Math.max(st, Math.round(Math.hypot(a.end.x - a.start.x, a.end.y - a.start.y) / st) * st);
         const c = { id: uid(), c: a.start.pid || addPoint(a.start), r, name: nextName() };
         doc.circles.push(c); sel = { type: 'circle', id: c.id };
@@ -3085,15 +3130,17 @@ function endPointer(e) {
       cleanup(); commit(before); break;
     }
     case 'free': {
-      if (a.pts.length > 1) { const before = snapshot(); doc.strokes.push({ id: uid(), pts: a.pts.map(p => ({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 })) }); commit(before); }
+      if (a.pts.length > 1) { const before = snapshot(); doc.strokes.push({ id: uid(), pts: a.pts.map(p => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })) }); commit(before); }
       requestRender(); break;
     }
     case 'erase': case 'trim': cleanup(); commit(a.before); validateSel(); break;
     case 'dragPoint':
       if (isFixed(a.pid) && Math.hypot(sp.x - a.s0.x, sp.y - a.s0.y) > 6) toast('The point is locked. Unlock it in the panel to move it.');
       if (a.target && a.target !== a.pid) { mergePoint(a.pid, a.target); sel = { type: 'point', id: a.target }; solve(); }
+      else if (a.go) for (const o of a.snaps || []) attachSnap(o.pid, o.s);
       validateSel(); commit(a.before); requestRender(true); break;
-    case 'dragLine': case 'dragArc': case 'dragCircle': commit(a.before); requestRender(true); break;
+    case 'dragLine': for (const o of a.snaps || []) attachSnap(o.pid, o.s); commit(a.before); requestRender(true); break;
+    case 'dragArc': case 'dragCircle': commit(a.before); requestRender(true); break;
   }
 }
 canvas.addEventListener('pointerup', endPointer);
