@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "bcaaecb", "label": "31.12.2026 14:52"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "2ff2e3b", "label": "31.12.2026 14:59"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -444,6 +444,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
       <div class="rules" id="printScope"><button type="button" class="rule" data-scope="parts">One sheet per part</button><button type="button" class="rule" data-scope="sel">Selection</button><button type="button" class="rule" data-scope="all">Whole drawing</button></div>
       <button type="button" class="rule" id="printGuides" aria-pressed="true"><b>┄</b>Show guides</button>
     </div>
+    <div id="printTidy"></div>
     <div id="imgPages" class="pages"></div><p class="hint" id="pageCount"></p>
     <div class="row">
       <p class="hint">On iPad: tap Save PDF and choose Print or Save to Files. One sheet per part gives each separate part its own sheet at a larger scale; parts that are the same or mirrored are printed once, with how many to make. If you selected something with Select first, you can print just that.</p>
@@ -1131,7 +1132,7 @@ function incident(pid) {
       out.push({ line: l, ang: Math.atan2(-(o.y - p.y), o.x - p.x) });
     } else {
       const a = P(l.a), b = P(l.b), q = projSeg(p, a, b);
-      if (q.t > 0.001 && q.t < 0.999 && q.d < Math.min(0.3, 0.01 * lenOf(l))) {
+      if (q.t > 0.001 && q.t < 0.999 && q.d < Math.min(0.3, 0.01 * lenOf(l)) && Math.min(q.t, 1 - q.t) * lenOf(l) > looseTol(l)) {
         // retningen til selve streken: punktet kan ligge en hårsbredd utenfor, og da blir vinkelen fra punktet til endene feil
         const t = Math.atan2(-(b.y - a.y), b.x - a.x);
         out.push({ line: l, ang: t > 0 ? t - Math.PI : t + Math.PI, through: true });
@@ -1289,15 +1290,57 @@ function cleanup() {
     return true;
   });
 }
-function mergePoint(from, to) {
+// punkter så tett at de var ment å være ett (men ikke tettere enn at små streker får være i fred)
+const looseTol = l => Math.min(0.1, 0.2 * lenOf(l));
+function untidy() {
+  const ids = Object.keys(doc.points), tol = {}, fx = fixedPts();
+  const used = (id, t) => { tol[id] = Math.min(tol[id] ?? 0.1, t); };
+  for (const l of doc.lines) { used(l.a, looseTol(l)); used(l.b, looseTol(l)); }
+  const joined = (a, b) => doc.lines.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a)) || doc.cons.some(c => c.type === 'ppdist' && [c.p, c.p2].includes(a) && [c.p, c.p2].includes(b));
+  const rank = id => (fx.has(id) ? 100 : 0) + degree(id), weld = new Map();
+  for (const a of ids.sort((x, y) => rank(y) - rank(x))) {
+    if (weld.has(a) || !(a in tol)) continue;
+    for (const b of ids) if (b !== a && b in tol && !weld.has(b) && ![...weld.values()].includes(b) && !joined(a, b)
+      && Math.hypot(P(a).x - P(b).x, P(a).y - P(b).y) < Math.min(tol[a], tol[b])) weld.set(b, a);
+  }
+  // streker som da får samme ender, ligger oppå hverandre
+  const at = id => weld.get(id) || id, seen = new Map(), dup = new Map();
+  for (const l of [...doc.lines].sort((p, q) => !!p.aux - !!q.aux)) { const key = [at(l.a), at(l.b)].sort().join('|'); if (seen.has(key)) dup.set(l.id, seen.get(key)); else seen.set(key, l.id); }
+  return { weld, dup, any: weld.size > 0 || dup.size > 0 };
+}
+function tidyUp() {
+  const { weld, dup, any } = untidy(); if (!any) return;
+  const before = snapshot();
+  for (const c of doc.cons) for (const key of ['l', 'l2']) if (dup.has(c[key])) c[key] = dup.get(c[key]);
+  for (const p of doc.pins) for (const m of p.type === 'dist' ? [p.a, p.b] : [p]) if (m.type === 'line' && dup.has(m.id)) m.id = dup.get(m.id);
+  doc.lines = doc.lines.filter(l => !dup.has(l.id));
+  for (const [from, to] of weld) movePoint(from, to);
+  // den samme regelen fra begge strekene trengs bare én gang
+  const seen = new Set();
+  doc.cons = doc.cons.filter(c => { const key = [c.type, c.l, c.l2, c.p, c.p2, c.arc, c.circle].join('|'); return !seen.has(key) && seen.add(key); });
+  cleanup();
+  if (!solve()) { restore(before); toast('Could not tidy up: the constraints pull these points apart.'); requestRender(true); return; }
+  validateSel(); commit(before);
+  toast([dup.size ? `Removed ${dup.size} double ${dup.size === 1 ? 'line' : 'lines'}.` : '', weld.size ? `Joined ${weld.size} loose ${weld.size === 1 ? 'point' : 'points'}.` : '', 'Undo brings it back.'].filter(Boolean).join(' '), 5000);
+}
+function tidyHTML() {
+  const { weld, dup, any } = untidy(); if (!any) return '';
+  const what = [dup.size ? `${dup.size} ${dup.size === 1 ? 'line lies' : 'lines lie'} on top of another` : '', weld.size ? `${weld.size} ${weld.size === 1 ? 'point almost meets' : 'points almost meet'} another` : ''].filter(Boolean).join(', and ');
+  return `<div class="rules"><p class="hint">${what}.</p><button type="button" class="rule" data-act="tidy">Tidy up</button></div>`;
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-act="tidy"]')) return;
+  tidyUp(); if (!$('#imgOverlay').hidden) refreshPrint();
+});
+function movePoint(from, to) {
   doc.lines.forEach(l => { if (l.a === from) l.a = to; if (l.b === from) l.b = to; });
   doc.cons.forEach(c => { if (c.p === from) c.p = to; if (c.p2 === from) c.p2 = to; });
   doc.circles.forEach(c => { if (c.c === from) c.c = to; });
   for (const p of doc.pins) if (p.type === 'dist') for (const m of [p.a, p.b]) if (m.type === 'point' && m.id === from) m.id = to;
   doc.arcs.forEach(A => { for (const k2 of ['a', 'b', 'c']) if (A[k2] === from) A[k2] = to; });
   delete doc.points[from];
-  cleanup();
 }
+function mergePoint(from, to) { movePoint(from, to); cleanup(); }
 function deleteSel() {
   if (!sel) return;
   const before = snapshot();
@@ -3483,7 +3526,7 @@ function updatePanel() {
   if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && panel.contains(ae)) return;
   panelDirty = false;
   if (!panel.hidden) { statusBox.innerHTML = statusHTML(); selBox.innerHTML = selHTML(); prepNumInputs(selBox); }
-  if (!$('#partsMenu').hidden) cutBox.innerHTML = statusHTML() + cutHTML();
+  if (!$('#partsMenu').hidden) cutBox.innerHTML = statusHTML() + tidyHTML() + cutHTML();
 }
 panel.addEventListener('change', e => {
   const t = e.target, isAng = t.id === 'inAng' || !!t.dataset.joint;
@@ -3625,7 +3668,7 @@ const panelWanted = () => {
   return !!(sel || pick || multi.length || settings.tool === 'select' || (settings.tool === 'measure' && measure));
 };
 $('#panelClose').addEventListener('click', () => { sel = null; measure = null; measure2 = null; if (pick) endPick(); panelShut = panelKey(); requestRender(true); });
-$('#partsBtn').addEventListener('click', () => { toggleMenu($('#partsBtn'), $('#partsMenu')); if (!$('#partsMenu').hidden) cutBox.innerHTML = statusHTML() + cutHTML(); });
+$('#partsBtn').addEventListener('click', () => { toggleMenu($('#partsBtn'), $('#partsMenu')); if (!$('#partsMenu').hidden) cutBox.innerHTML = statusHTML() + tidyHTML() + cutHTML(); });
 cutBox.addEventListener('click', e => {
   if (!e.target.closest('[data-act="joinruns"]')) return;
   settings.joinRuns = settings.joinRuns === false; scheduleSave();
@@ -3987,15 +4030,32 @@ function drawingParts() {
   for (const n of doc.notes) parts[nearest((n.tips && n.tips[0]) || n)].items.push({ type: 'note', id: n.id });
   return parts;
 }
-// er to deler like (flyttet eller snudd 180°) eller speilvendte? sammenligner punktene rundt midten av hver del
+// er to deler like (flyttet eller snudd 180°) eller speilvendte? Sammenligner formen, ikke hvordan den er tegnet:
+// en dobbel strek, en delt strek eller et punkt som så vidt bommer gjør ikke to deler ulike
 function partMatch(A, B) {
-  const sig = pt => pt.items.filter(m => m.type === 'line' && !lineById(m.id).aux).map(m => Math.round(lenOf(lineById(m.id)) * 10)).sort((a, b) => a - b).join(',');
-  if (sig(A) !== sig(B)) return null;
-  const rel = pt => { const B0 = pt.box, cx = (B0.x0 + B0.x1) / 2, cy = (B0.y0 + B0.y1) / 2;
-    return [...new Set(pt.items.filter(m => ({ line: lineById, arc: arcById, circle: circById })[m.type] && !({ line: lineById, arc: arcById, circle: circById })[m.type](m.id).aux).flatMap(entityPoints))].map(id => ({ x: P(id).x - cx, y: P(id).y - cy })); };
-  const a = rel(A), b = rel(B);
-  if (a.length !== b.length) return null;
-  const fits = (sx, sy) => a.every(p => b.some(q => Math.hypot(p.x * sx - q.x, p.y * sy - q.y) < 0.15));
+  const shape = pt => {
+    const ls = [], ps = [], cs = [], cx = (pt.box.x0 + pt.box.x1) / 2, cy = (pt.box.y0 + pt.box.y1) / 2, rel = p => ({ x: p.x - cx, y: p.y - cy });
+    for (const m of pt.items) {
+      const o = solidObj(m); if (!o) continue;
+      if (m.type === 'line') ls.push([rel(P(o.a)), rel(P(o.b))]);
+      else if (m.type === 'circle') cs.push({ ...rel(P(o.c)), r: o.r });
+      else { const G = arcGeom(o); ps.push([rel(P(o.a)), rel(P(o.b)), rel(G.mid)]); }
+    }
+    return { ls, ps, cs, w: pt.box.x1 - pt.box.x0, h: pt.box.y1 - pt.box.y0 };
+  };
+  const a = shape(A), b = shape(B), T = 0.15;
+  if (Math.abs(a.w - b.w) > T || Math.abs(a.h - b.h) > T) return null;
+  const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < T;
+  const covers = (S, R, sx, sy) => {
+    const f = p => ({ ...p, x: p.x * sx, y: p.y * sy });
+    return S.ls.every(([p, q]) => {
+      const n = Math.max(2, Math.min(60, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 0.5)));
+      for (let i = 0; i <= n; i++) { const s = f({ x: p.x + (q.x - p.x) * i / n, y: p.y + (q.y - p.y) * i / n }); if (!R.ls.some(([u, v]) => projSeg(s, u, v).d < T)) return false; }
+      return true;
+    }) && S.cs.every(c => R.cs.some(d => near(f(c), d) && Math.abs(c.r - d.r) < T))
+      && S.ps.every(A1 => R.ps.some(B1 => near(f(A1[2]), B1[2]) && [0, 1].every(i => near(f(A1[i]), B1[0]) || near(f(A1[i]), B1[1]))));
+  };
+  const fits = (sx, sy) => covers(a, b, sx, sy) && covers(b, a, sx, sy);
   if (fits(1, 1) || fits(-1, -1)) return 'same';
   if (fits(-1, 1) || fits(1, -1)) return 'mirror';
   return null;
@@ -4015,8 +4075,11 @@ function partSheets(parts = drawingParts()) {
     let g = null, kind = null;
     for (const G of groups) { kind = partMatch(G.parts[0], pt); if (kind) { g = G; break; } }
     const q = partQty(pt);
-    if (g) { g.parts.push(pt); g.make += q; if (kind === 'mirror') g.mirrored += q; } else groups.push({ parts: [pt], make: q, mirrored: 0 });
+    if (g) { g.parts.push(pt); g.make += q; if (kind === 'mirror') g.mirrored += q; else g.same.push(pt); } else groups.push({ parts: [pt], same: [pt], make: q, mirrored: 0 });
   }
+  // den ryddigste av de like delene er den som vises og telles opp
+  const mess = pt => { const o = pt.items.map(solidObj).filter(Boolean); return o.length + new Set(pt.items.filter(solidObj).flatMap(entityPoints)).size; };
+  for (const G of groups) { const best = G.same.reduce((p, q) => mess(q) < mess(p) ? q : p); G.parts = [best, ...G.parts.filter(p => p !== best)]; }
   return { count: parts.length, groups };
 }
 const makeText = G => G.make === 1 ? '' : G.mirrored ? `Make ${G.make}: ${G.make - G.mirrored} as drawn, ${G.mirrored} mirrored` : `Make ${G.make} the same`;
@@ -4032,6 +4095,7 @@ function refreshPrint() {
     });
   } else printPages = [makePrintPage(printScope === 'sel' ? printSel : null, title, guides)];
   $('#printGuides').setAttribute('aria-pressed', String(guides));
+  $('#printTidy').innerHTML = tidyHTML();
   $('#imgPages').innerHTML = '';
   printPages.forEach((pg, i) => { const im = new Image(); im.alt = `Preview of sheet ${i + 1}`; im.src = pg.cv.toDataURL('image/jpeg', 0.85); $('#imgPages').appendChild(im); });
   $('#imgPages').classList.toggle('many', printPages.length > 1);
