@@ -8,7 +8,7 @@
 /* Layout: full-bleed graph-paper canvas; slim settings bar on top, tool rail floating left, measurement panel right (bottom sheet on phones) */
 :root{
   --paper:#f5f8f7; --grid-minor:#d5e7e4; --grid-major:#a8ccc7;
-  --ink:#21262b; --ink-soft:#5d676f; --measure:#1d4c9e; --angle:#b8430f; --select:#0b7a62; --free:#3d78e0;
+  --ink:#21262b; --ink-soft:#5d676f; --measure:#1d4c9e; --angle:#b8430f; --select:#0b7a62; --free:#3d78e0; --var:#7a35a8;
   --chrome:#ffffff; --chrome-line:#d6e0df; --chrome-fg:#1c2226; --chrome-muted:#65727a; --hover:#ecf3f2; --danger:#b42318;
   --font-ui:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
   --font-num:"IBM Plex Mono",ui-monospace,Menlo,monospace;
@@ -20,13 +20,13 @@
 :root.standalone{ --bar-extra:26px }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --paper:#0f1c29; --grid-minor:#1a3045; --grid-major:#2b4c69;
-  --ink:#e6eef5; --ink-soft:#9db1c3; --measure:#8fc3ff; --angle:#ffb27a; --select:#5ddfbd; --free:#5a9dff;
+  --ink:#e6eef5; --ink-soft:#9db1c3; --measure:#8fc3ff; --angle:#ffb27a; --select:#5ddfbd; --free:#5a9dff; --var:#d0a2ff;
   --chrome:#13212e; --chrome-line:#253a4d; --chrome-fg:#e2eaf1; --chrome-muted:#8da1b4; --hover:#1b2c3d; --danger:#ff8a80;
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
   --paper:#0f1c29; --grid-minor:#1a3045; --grid-major:#2b4c69;
-  --ink:#e6eef5; --ink-soft:#9db1c3; --measure:#8fc3ff; --angle:#ffb27a; --select:#5ddfbd; --free:#5a9dff;
+  --ink:#e6eef5; --ink-soft:#9db1c3; --measure:#8fc3ff; --angle:#ffb27a; --select:#5ddfbd; --free:#5a9dff; --var:#d0a2ff;
   --chrome:#13212e; --chrome-line:#253a4d; --chrome-fg:#e2eaf1; --chrome-muted:#8da1b4; --hover:#1b2c3d; --danger:#ff8a80;
   color-scheme:dark;
 }
@@ -114,8 +114,20 @@ select.ctl{padding-right:6px}
 .keypad .wide{grid-column:span 2}
 .keypad .ok{grid-row:span 2;background:var(--select);border-color:var(--select);color:var(--chrome);font-family:var(--font-ui);font-weight:700;font-size:18px}
 .keypad .op{color:var(--measure)}
-.kp-vars{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;max-height:88px;overflow-y:auto}
-.keypad .kp-vars button{height:38px;padding:0 12px;font-size:16px;border-radius:19px;color:var(--select)}
+.keypad .kp-pick{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;font-family:var(--font-ui);font-size:17px;font-weight:600;color:var(--var)}
+.kp-list{position:absolute;left:8px;right:8px;top:66px;bottom:8px;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:6px;background:var(--chrome)}
+.keypad .kp-list button{flex:none;min-height:46px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 12px;font-size:17px;text-align:left}
+.kp-list button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--var)}
+.kp-list button small{flex:none;font-size:13px;color:var(--chrome-muted)}
+.kp-list button:disabled{opacity:.5}
+.keypad.text{grid-template-columns:repeat(22,minmax(0,1fr));grid-auto-rows:48px;gap:5px;width:min(640px,calc(100vw - 16px));box-sizing:border-box}
+.keypad.text button{grid-column:span 2;padding:0;font-family:var(--font-ui);font-size:21px}
+.keypad.text .fn{color:var(--measure)}
+.keypad.text button[aria-pressed="true"]{background:var(--measure);color:var(--chrome)}
+.keypad.text .space{grid-column:span 14;font-size:15px;color:var(--chrome-muted)}
+.keypad.text .ok{grid-row:auto;grid-column:span 6;font-size:18px}
+.keypad.text .space.short{grid-column:span 10}
+.keypad.text .nl{grid-column:span 4}
 .menu.vars{box-sizing:border-box;width:426px;max-width:calc(100vw - 24px);padding:8px 12px 12px}
 .vars-box{display:flex;flex-direction:column;gap:8px;padding:0 4px}
 .var-row{display:grid;grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr) 62px 32px;align-items:center;gap:6px}
@@ -126,7 +138,8 @@ select.ctl{padding-right:6px}
 .var-row button:hover{color:var(--danger)}
 .var-row i{font-style:normal;text-align:center;color:var(--chrome-muted)}
 .var-row small{grid-column:1/-1;font-size:12px;color:var(--chrome-muted)}
-.fx{font-family:var(--font-num);font-weight:500;color:var(--select)}
+.fx{font-family:var(--font-num);font-weight:500;color:var(--var)}
+.panel .fxnote{margin:-4px 0 0;font-family:var(--font-num);font-size:14px;color:var(--chrome-fg);text-align:right}
 .panel-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 0 16px}
 .panel-close{width:36px;height:36px;border:0;background:transparent;border-radius:8px;font-size:22px;line-height:1;color:var(--chrome-muted)}
 .panel-close:hover{background:var(--hover);color:var(--chrome-fg)}
@@ -203,7 +216,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
   border:2px solid var(--select);border-radius:9px;padding:2px 8px 2px 2px;box-shadow:0 6px 18px rgb(0 0 0 / .18)}
 .editor input{width:92px;height:36px;border:0;background:transparent;font-family:var(--font-num);font-size:17px;text-align:right;padding:0 6px;-webkit-user-select:text;user-select:text}
 .editor input:focus{outline:none}
-.editor span{font-family:var(--font-num);font-size:13px;color:var(--chrome-muted)}
+.editor span{white-space:nowrap;font-family:var(--font-num);font-size:13px;color:var(--chrome-muted)}
 
 .pickbar{position:absolute;z-index:6;left:50%;transform:translateX(-50%);top:var(--float-top);display:flex;align-items:center;gap:12px;
   background:var(--select);color:var(--chrome);border-radius:12px;padding:8px 8px 8px 16px;font-size:15px;font-weight:500;box-shadow:0 6px 18px rgb(0 0 0 / .18);max-width:calc(100% - 32px)}
@@ -277,7 +290,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
       </button>
       <div class="menu" id="docMenu" hidden>
-        <label class="menu-field"><span>Drawing name</span><input id="nameIn" spellcheck="false" autocomplete="off"></label>
+        <label class="menu-field"><span>Drawing name</span><input id="nameIn" data-text="1" spellcheck="false" autocomplete="off"></label>
         <div class="menu-head">Drawings</div>
         <div class="menu-list" id="drawList"></div>
         <button class="menu-item" type="button" id="newDraw">+ New drawing</button>
@@ -370,12 +383,14 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
   <div class="badge" id="badge"></div>
 </div>
 
+<div class="keypad text" id="textpad" hidden aria-label="Keyboard"></div>
 <div class="splash" id="splash" aria-hidden="true">
   <svg viewBox="18 18 64 66"><path pathLength="1" stroke="#e6eef5" d="M24 48V78H76V48H24M76 48 50 24"/><path class="roof" pathLength="1" stroke="#5ddfbd" d="M24 48 50 24"/></svg>
   <div><strong>Snekkerblokk</strong><small>Sketch · measure · cut</small></div>
 </div>
 <div class="keypad" id="keypad" hidden aria-label="Number pad">
-  <div class="kp-vars" id="kpVars" hidden></div>
+  <button type="button" class="kp-pick" id="kpPick" aria-expanded="false">Variable <span>▾</span></button>
+  <div class="kp-list" id="kpList" hidden></div>
   <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" data-k="/" class="op" aria-label="Divide">÷</button><button type="button" data-k="back" aria-label="Delete">⌫</button>
   <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="*" class="op" aria-label="Multiply">×</button><button type="button" data-k="clear">C</button>
   <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="-" class="op" aria-label="Minus">−</button><button type="button" data-k="ok" class="ok">OK</button>
@@ -394,7 +409,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <p class="hint"><b>Select:</b> drag a box around objects, or tap them to add or remove. In the panel you can copy, paste, duplicate, delete, mirror across a line or flip. With Move you drag the whole selection. Keyboard: ⌘C, ⌘V, ⌘D, Delete.</p>
         <p class="hint"><b>Dimension in the way?</b> Drag the dimension or angle wherever you want it, with Pencil or finger. Drag it back and it returns to its place. A short tap lets you type a new value.</p>
         <p class="hint"><b>Change a dimension:</b> tap the number in the drawing and type the value you want. The dimension is locked and the line changes. Locked dimensions have a coloured background.</p>
-        <p class="hint"><b>Variables:</b> tap <b>Variables</b> at the top and give a dimension a name, for example width = 600. Wherever you set a length, angle, radius, diameter or distance you can then use the name instead of a number, also in a calculation: width/2 - 5. The number pad has a button for each variable. When you change the variable, everything that uses it follows. A variable can be a length, an angle (°) or a plain number (×), and can be calculated from other variables. You can also use sqrt, sin, cos, tan, asin, acos and atan, and write units, as in 5 mm or 2 m.</p>
+        <p class="hint"><b>Variables:</b> tap <b>Variables</b> at the top and give a dimension a name, for example width = 600. Wherever you set a length, angle, radius, diameter or distance you can then use the name instead of a number, also in a calculation: width/2 - 5. Tap <b>Variable</b> on the number pad to choose one. Dimensions set by a variable have their own colour and show the name in the drawing; prints show only the number. When you change the variable, everything that uses it follows. A variable can be a length, an angle (°) or a plain number (×), and can be calculated from other variables. You can also use sqrt, sin, cos, tan, asin, acos and atan, and write units, as in 5 mm or 2 m.</p>
         <p class="hint"><b>Share a drawing:</b> tap the drawing name at the top and <b>Share drawing</b>. You send a link with the whole drawing inside it. The person who opens it gets their own copy to change, and can send it back the same way. Nothing you already have is replaced. The link opens in the browser. To get the drawing into Snekkerblokk on your Home Screen, copy the link and tap <b>Open shared link</b> there.</p>
         <p class="hint"><b>Locked or free:</b> lines in the same colour as the text (black, or white in dark mode) are locked by dimensions and constraints. Blue lines can still move, as in Fusion.</p>
         <p class="hint"><b>Constraints</b> decide how things relate: horizontal, vertical, parallel, perpendicular, equal length, midpoint. Select a line or a point and tap a constraint. Constraints hold while you drag with Move.</p>
@@ -407,7 +422,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
   <div class="box">
     <div class="row"><strong>Print on A4</strong><button class="ctl" type="button" id="imgClose">Close</button></div>
     <div class="print-opts">
-      <label class="menu-field"><span>Title on the sheet</span><input id="printTitle" spellcheck="false" autocomplete="off"></label>
+      <label class="menu-field"><span>Title on the sheet</span><input id="printTitle" data-text="1" spellcheck="false" autocomplete="off"></label>
       <div class="rules" id="printScope"><button type="button" class="rule" data-scope="parts">One sheet per part</button><button type="button" class="rule" data-scope="sel">Selection</button><button type="button" class="rule" data-scope="all">Whole drawing</button></div>
       <button type="button" class="rule" id="printGuides" aria-pressed="true"><b>┄</b>Show guides</button>
     </div>
@@ -780,7 +795,7 @@ function renderVars() {
     return;
   }
   varsBox.innerHTML = (doc.vars.length ? '' : '<p class="hint">Give a dimension a name, for example width = 600, and use the name instead of a number wherever you set a length or an angle. Change it here, and everything that uses it follows.</p>') +
-    doc.vars.map(V => `<div class="var-row" data-var="${esc(V.id)}"><input data-f="name" value="${esc(V.name)}" spellcheck="false" autocomplete="off" autocapitalize="none" autocorrect="off" aria-label="Name"><i>=</i><input data-f="ex" inputmode="decimal" value="${esc(V.ex)}" spellcheck="false" autocomplete="off" autocapitalize="none" autocorrect="off" aria-label="Value"><select data-f="kind" aria-label="Unit">${kinds(V)}</select><button type="button" data-act="delvar" aria-label="Delete variable">×</button><small>${esc(info(V))}</small></div>`).join('') +
+    doc.vars.map(V => `<div class="var-row" data-var="${esc(V.id)}"><input data-f="name" data-text="var" value="${esc(V.name)}" spellcheck="false" autocomplete="off" autocapitalize="none" autocorrect="off" aria-label="Name"><i>=</i><input data-f="ex" inputmode="decimal" value="${esc(V.ex)}" spellcheck="false" autocomplete="off" autocapitalize="none" autocorrect="off" aria-label="Value"><select data-f="kind" aria-label="Unit">${kinds(V)}</select><button type="button" data-act="delvar" aria-label="Delete variable">×</button><small>${esc(info(V))}</small></div>`).join('') +
     `<button type="button" class="menu-item" data-act="addvar">+ Add variable</button>`;
   prepNumInputs(varsBox);
 }
@@ -1253,7 +1268,7 @@ function frame() {
 
 function readColors() {
   const cs = getComputedStyle(document.documentElement);
-  ['paper', 'grid-minor', 'grid-major', 'ink', 'ink-soft', 'measure', 'angle', 'select', 'chrome', 'free'].forEach(n => C[n] = cs.getPropertyValue('--' + n).trim());
+  ['paper', 'grid-minor', 'grid-major', 'ink', 'ink-soft', 'measure', 'angle', 'select', 'chrome', 'free', 'var'].forEach(n => C[n] = cs.getPropertyValue('--' + n).trim());
   requestRender();
 }
 function sizeCanvas() {
@@ -1335,12 +1350,12 @@ function render(target = ctx, W0, H0, opts = {}) {
   for (const c of doc.circles) {
     const ce = toS(P(c.c)), rr = c.r * k();
     if (rr < 12 || !vis('circle', c.id) || (c.aux && !(sel && sel.id === c.id))) continue;
-    drawParts(g, ce.x, ce.y - rr - 13, 0, [{ text: c.name, color: C['ink-soft'] }, { text: 'Ø ' + fmtLen(2 * c.r), color: C.measure, hit: { kind: 'dia', circle: c.id } }], 'c:' + c.id, { x: ce.x, y: ce.y - rr });
+    drawParts(g, ce.x, ce.y - rr - 13, 0, [{ text: c.name, color: C['ink-soft'] }, { text: fxText(c, 'Ø ' + fmtLen(2 * c.r)), color: fxCol(c, C.measure), filled: !!c.ex && !printing, hit: { kind: 'dia', circle: c.id } }], 'c:' + c.id, { x: ce.x, y: ce.y - rr });
   }
   for (const A of doc.arcs) {
     if (!vis('arc', A.id) || (A.aux && !(sel && sel.id === A.id))) continue;
-    const G = arcGeom(A), m = toS(G.mid), locked = doc.cons.some(c => c.type === 'rad' && c.arc === A.id);
-    drawParts(g, m.x + Math.cos(G.tm) * 24, m.y - Math.sin(G.tm) * 24, 0, [{ text: A.name, color: C['ink-soft'] }, { text: 'R ' + fmtLen(G.r), color: C.measure, filled: locked, hit: { kind: 'rad', arc: A.id } }], 'a:' + A.id, m);
+    const G = arcGeom(A), m = toS(G.mid), locked = doc.cons.find(c => c.type === 'rad' && c.arc === A.id);
+    drawParts(g, m.x + Math.cos(G.tm) * 24, m.y - Math.sin(G.tm) * 24, 0, [{ text: A.name, color: C['ink-soft'] }, { text: fxText(locked, 'R ' + fmtLen(G.r)), color: fxCol(locked, C.measure), filled: !!locked, hit: { kind: 'rad', arc: A.id } }], 'a:' + A.id, m);
   }
   const big = settings.tool === 'move' && !opts.export;
   const fx = fixedPts();
@@ -1537,6 +1552,10 @@ function placeLabels(g, queue, W, H) {
   }
 }
 // målsetting: stiplet linje fra punktet til streken (eller punktet) med låst mål på midten
+// et mål som styres av en variabel får egen farge og viser uttrykket foran tallet (lange uttrykk: bare ƒ). På utskrift står bare tallet
+let printing = false;
+const fxText = (o, txt) => !o || !o.ex || printing ? txt : (o.ex.length <= 14 ? o.ex : 'ƒ') + ' = ' + txt;
+const fxCol = (o, col) => o && o.ex && !printing ? C.var : col;
 function drawDim(g, c) {
   const p = P(c.p);
   let q;
@@ -1550,7 +1569,7 @@ function drawDim(g, c) {
   for (const e of [ps, qs]) { g.moveTo(e.x - uy * 5, e.y + ux * 5); g.lineTo(e.x + uy * 5, e.y - ux * 5); }
   g.stroke();
   let rot = ang; if (rot > Math.PI / 2) rot -= Math.PI; if (rot <= -Math.PI / 2) rot += Math.PI;
-  drawParts(g, (ps.x + qs.x) / 2, (ps.y + qs.y) / 2, rot, [{ text: fmtLen(c.v), color: C.measure, filled: true, hit: { kind: 'dim', con: c.id } }], 'd:' + c.id);
+  drawParts(g, (ps.x + qs.x) / 2, (ps.y + qs.y) / 2, rot, [{ text: fxText(c, fmtLen(c.v)), color: fxCol(c, C.measure), filled: true, hit: { kind: 'dim', con: c.id } }], 'd:' + c.id);
 }
 // målet sitter et stykke inn fra den ene enden og merkene mot den andre, så midtpunktet («mid») er fritt;
 // korte streker får målet på midten, siden det ellers ikke er plass
@@ -1566,13 +1585,13 @@ function drawLineLabel(g, l) {
   const G = labelGeom(l, 1, labelT(l)), on = sel && sel.type === 'line' && sel.id === l.id;
   if (G.len < 36 && !on) return;
   const t = acuteAng(l);
-  const lenLocked = doc.cons.some(c => c.type === 'len' && c.l === l.id);
-  const angLocked = doc.cons.some(c => c.type === 'ang' && c.l === l.id);
+  const lenLocked = conOf('len', c => c.l === l.id);
+  const angLocked = conOf('ang', c => c.l === l.id);
   // hjelpelinjer viser bare mål du har låst, som i Fusion
   if (l.aux && !on && !lenLocked && !angLocked) return;
   const col = on ? C.select : C.measure;
-  const parts = [{ text: l.name, color: C['ink-soft'] }, { text: fmtLen(lenOf(l)), color: col, filled: lenLocked, outline: on, hit: { kind: 'len', line: l.id } }];
-  if (!isAxis(t) || angLocked) parts.push({ text: fmtAng(t), color: col, filled: angLocked, outline: on, hit: { kind: 'ang', line: l.id } });
+  const parts = [{ text: l.name, color: C['ink-soft'] }, { text: fxText(lenLocked, fmtLen(lenOf(l))), color: on ? col : fxCol(lenLocked, col), filled: !!lenLocked, outline: on, hit: { kind: 'len', line: l.id } }];
+  if (!isAxis(t) || angLocked) parts.push({ text: fxText(angLocked, fmtAng(t)), color: on ? col : fxCol(angLocked, col), filled: !!angLocked, outline: on, hit: { kind: 'ang', line: l.id } });
   const a = toS(P(l.a)), b = toS(P(l.b)), t0 = labelT(l);
   drawParts(g, G.x, G.y, G.ang, parts, 'l:' + l.id, { x: a.x + (b.x - a.x) * t0, y: a.y + (b.y - a.y) * t0 });
 }
@@ -1733,8 +1752,9 @@ function drawJoint(g, pid) {
     g.beginPath(); g.arc(c.x, c.y, r, -j.start, -(j.start + j.g), true);
     g.strokeStyle = C.angle; g.lineWidth = 1.5; g.stroke();
     const m = j.start + j.g / 2, R = r + 20;
+    const jc = j.locked ? jointCon(pid, j.u.line.id, j.v.line.id) : null;
     drawParts(g, c.x + Math.cos(m) * R, c.y - Math.sin(m) * R, 0, [{
-      text: fmtAng(j.deg), color: C.angle, filled: j.locked,
+      text: fxText(jc, fmtAng(j.deg)), color: fxCol(jc, C.angle), filled: j.locked,
       hit: j.editable ? { kind: 'joint', p: pid, l1: j.u.line.id, l2: j.v.line.id } : null
     }], 'j:' + pid + ':' + j.u.line.id + ':' + j.v.line.id, { x: c.x + Math.cos(m) * r, y: c.y - Math.sin(m) * r });
   }
@@ -1840,15 +1860,18 @@ function openEditor(h) {
   else { const j = gaps(hit.p).find(j => j.u.line.id === hit.l1 && j.v.line.id === hit.l2); if (!j) return; value = inputAng(j.deg); src = jointCon(hit.p, hit.l1, hit.l2); unit = '°'; sel = { type: 'point', id: hit.p }; }
   editing = { ...hit, sx: h.sx };
   editor.style.left = h.sx + 'px'; editor.style.top = h.sy + 'px';
-  edIn.value = src && src.ex || value; $('#edUnit').textContent = unit; fitEditor();
-  editor.hidden = false;
+  edIn.value = src && src.ex || value; editing.unit = unit;
+  editor.hidden = false; fitEditor();
   edIn.focus(); edIn.select();
   requestRender(true);
 }
 // feltet vokser med uttrykket, men holder seg innenfor skjermen
 function fitEditor() {
   edIn.style.width = Math.min(Math.max(92, edIn.value.length * 10.5 + 16), 280, innerWidth - 80) + 'px';
-  const w = edIn.offsetWidth / 2 + 40; editor.style.left = Math.max(w, Math.min(innerWidth - w, editing.sx)) + 'px';
+  let out = editing.unit;
+  if (!/^[\d\s.,]*$/.test(edIn.value)) try { const v = evalEx(edIn.value, out === '°' ? 'ang' : 'len').v; out = '= ' + (out === '°' ? fmtAng(v) : fmtLen(v)); } catch (e) { out = '= …'; }
+  $('#edUnit').textContent = out;
+  const w = editor.offsetWidth / 2 + 8; editor.style.left = Math.max(w, Math.min(innerWidth - w, editing.sx)) + 'px';
 }
 edIn.addEventListener('input', () => { if (editing) fitEditor(); });
 function closeEditor(apply) {
@@ -2514,36 +2537,110 @@ function multiHTML() {
 /* ---------- talltastatur på skjermen (iPad med penn får ellers håndskrift i stedet for tastatur) ---------- */
 const touchDevice = navigator.maxTouchPoints > 0;
 const keypad = $('#keypad');
-let kpInput = null, kpFresh = false;
+let kpInput = null, kpFresh = false, kpDirty = false;
+// Med penn i bruk viser ikke iPad-en tastaturet sitt, så da får tekstfeltene appens eget
+let lastPress = '';
+const ownKeys = () => touchDevice && (lastPress === 'pen' || !!settings.penMode);
+function prepText(root) { root.querySelectorAll('[data-text]').forEach(i => { if (ownKeys()) i.setAttribute('inputmode', 'none'); else i.removeAttribute('inputmode'); }); }
+document.addEventListener('pointerdown', e => { lastPress = e.pointerType; prepText(document); }, true);
 function prepNumInputs(root) {
   if (!touchDevice) return;
   root.querySelectorAll('input[inputmode="decimal"], input[data-num]').forEach(i => { i.setAttribute('inputmode', 'none'); i.dataset.num = '1'; });
+  prepText(root);
+}
+// bygger variabelen på den du redigerer? Da kan den ikke brukes her
+function dependsOn(V, id, seen = []) {
+  if (V.id === id) return true;
+  if (seen.includes(V.id)) return false;
+  return doc.vars.some(o => o !== V && usesVar(V.ex, o) && dependsOn(o, id, [...seen, V.id]));
 }
 function openKeypad(inp) {
-  kpInput = inp; kpFresh = true;
-  const own = inp.closest('[data-var]'), vs = doc.vars.filter(V => !own || V.id !== own.dataset.var);
-  $('#kpVars').innerHTML = vs.map(V => `<button type="button" data-k="var" data-name="${esc(V.name)}">${esc(V.name)}</button>`).join('');
-  $('#kpVars').hidden = !vs.length;
-  keypad.hidden = false;
-  const r = inp.getBoundingClientRect(), kw = keypad.offsetWidth, kh = keypad.offsetHeight, W = innerWidth, H = innerHeight;
+  kpInput = inp; kpFresh = true; kpDirty = false;
+  const own = inp.closest('[data-var]'), id = own && own.dataset.var;
+  $('#kpList').innerHTML = doc.vars.map(V => { const no = id && dependsOn(V, id);
+    return `<button type="button" data-name="${esc(V.name)}"${no ? ' disabled' : ''}><span>${esc(V.name)}</span><small>${no ? (V.id === id ? 'this one' : 'uses this one') : esc(varText(V))}</small></button>`; }).join('');
+  showVarList(false); $('#kpPick').hidden = !doc.vars.length;
+  textpad.hidden = true; keypad.hidden = false; placePad(keypad, inp);
+  try { inp.select(); } catch (e) {}
+}
+function showVarList(on) { $('#kpList').hidden = !on; $('#kpList').scrollTop = 0; $('#kpPick').setAttribute('aria-expanded', String(on)); }
+function placePad(pad, inp) {
+  const r = inp.getBoundingClientRect(), kw = pad.offsetWidth, kh = pad.offsetHeight, W = innerWidth, H = innerHeight;
   let x = Math.min(Math.max(8, r.right - kw), W - kw - 8), y = r.bottom + 8;
   if (y + kh > H - 8) y = Math.max(8, r.top - kh - 8);
   if (x < r.right && x + kw > r.left && y < r.bottom && y + kh > r.top) x = Math.max(8, r.left - kw - 8); // ikke oppå feltet
-  keypad.style.left = x + 'px'; keypad.style.top = y + 'px';
-  try { inp.select(); } catch (e) {}
+  pad.style.left = x + 'px'; pad.style.top = y + 'px';
 }
-function closeKeypad() { keypad.hidden = true; kpInput = null; }
-document.addEventListener('focusin', e => { if (touchDevice && e.target.matches && e.target.matches('input[data-num]')) openKeypad(e.target); });
-document.addEventListener('focusout', e => { if (e.target === kpInput) setTimeout(() => { if (document.activeElement !== kpInput) closeKeypad(); }, 0); });
+/* bokstavtastaturet */
+const textpad = $('#textpad');
+let tpShift = false, tpRepeat = null;
+function openTextpad(inp) {
+  kpInput = inp; kpDirty = false; tpShift = inp.dataset.text !== 'var' && !inp.value;
+  const key = (t, k = t, c = '', al = '') => `<button type="button" data-t="${esc(k)}"${c ? ` class="${c}"` : ''}${al ? ` aria-label="${al}"` : ''}>${esc(t)}</button>`;
+  const area = inp.tagName === 'TEXTAREA', row = s => [...s].map(c => key(c)).join('');
+  textpad.innerHTML = row('1234567890') + key('⌫', 'back', 'fn', 'Delete') + row('qwertyuiopå') + row('asdfghjkløæ') + key('⇧', 'shift', 'fn', 'Shift') + row('zxcvbnm') +
+    (inp.dataset.text === 'var' ? key('_') + key('◀', 'left', 'fn', 'Move left') + key('▶', 'right', 'fn', 'Move right') : row(',.-')) +
+    (area ? key('↵', 'nl', 'fn nl', 'New line') : '') + key('space', ' ', area ? 'space short' : 'space') + key('OK', 'ok', 'ok') + (area ? '' : key('C', 'clear', 'fn', 'Clear'));
+  setShift(tpShift); keypad.hidden = true; textpad.hidden = false; placePad(textpad, inp);
+}
+function setShift(on) {
+  tpShift = on;
+  textpad.querySelectorAll('[data-t]').forEach(b => { if (/^\p{L}$/u.test(b.dataset.t)) b.textContent = on ? b.dataset.t.toUpperCase() : b.dataset.t; });
+  textpad.querySelector('[data-t="shift"]').setAttribute('aria-pressed', String(on));
+}
+function typeText(i, key) {
+  let a = i.selectionStart, b = i.selectionEnd;
+  if (key === 'left' || key === 'right') { const p = key === 'left' ? Math.max(0, a - 1) : Math.min(i.value.length, b + 1); i.setSelectionRange(p, p); return; }
+  let t = key === 'nl' ? '\n' : key;
+  if (key === 'clear') { a = 0; b = i.value.length; t = ''; }
+  if (key === 'back') { if (a === b) a = Math.max(0, a - ([...i.value.slice(0, a)].at(-1) || '').length); t = ''; }
+  if (t === ' ' && i.dataset.text === 'var') t = '_';
+  if (tpShift && t.length === 1) t = t.toUpperCase();
+  i.setRangeText(t, a, b, 'end'); kpDirty = true;
+  if (tpShift && t) setShift(false);
+  i.dispatchEvent(new Event('input', { bubbles: true }));
+  i.scrollLeft = i.scrollWidth;
+}
+const stopRepeat = () => { clearTimeout(tpRepeat); tpRepeat = null; };
+textpad.addEventListener('pointerdown', e => {
+  e.preventDefault(); stopRepeat();
+  const b = e.target.closest('[data-t]'), i = kpInput; if (!b || !i) return;
+  const key = b.dataset.t;
+  if (key === 'ok') { i.blur(); closeKeypad(); return; }
+  if (key === 'shift') { setShift(!tpShift); return; }
+  typeText(i, key);
+  if (key === 'back') { const again = () => { if (kpInput !== i) return; typeText(i, key); tpRepeat = setTimeout(again, 70); }; tpRepeat = setTimeout(again, 450); }
+});
+for (const n of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(n, stopRepeat);
+function closeKeypad() { keypad.hidden = true; textpad.hidden = true; kpInput = null; stopRepeat(); }
+document.addEventListener('focusin', e => {
+  const t = e.target; if (!touchDevice || !t.matches) return;
+  if (t.matches('input[data-num]')) openKeypad(t); else if (t.matches('[data-text]') && ownKeys()) openTextpad(t);
+});
+document.addEventListener('focusout', e => {
+  const t = e.target; if (t !== kpInput) return;
+  // nettleseren sender ikke «change» for tekst fra appens egne taster, så det gjøres her
+  if (kpDirty) { kpDirty = false; t.dispatchEvent(new Event('change', { bubbles: true })); }
+  setTimeout(() => { if (kpInput && document.activeElement !== kpInput) closeKeypad(); }, 0);
+});
+$('#kpPick').addEventListener('click', () => showVarList($('#kpList').hidden));
+// velges ved klikk, ikke ved berøring, så listen kan rulles
+$('#kpList').addEventListener('click', e => {
+  const b = e.target.closest('[data-name]'); if (!b || b.disabled || !kpInput) return;
+  showVarList(false); pressKey(kpInput, 'var', b.dataset.name);
+});
 keypad.addEventListener('pointerdown', e => {
   e.preventDefault(); // feltet beholder fokus
   const b = e.target.closest('[data-k]'), i = kpInput; if (!b || !i) return;
   const key = b.dataset.k;
-  if (key === 'ok') { i.dispatchEvent(new Event('change', { bubbles: true })); i.blur(); closeKeypad(); return; }
-  typeKey(i, key, b.dataset.name);
+  if (key === 'ok') { i.blur(); closeKeypad(); return; }
+  pressKey(i, key);
+});
+function pressKey(i, key, name) {
+  typeKey(i, key, name); kpDirty = true;
   i.scrollLeft = i.scrollWidth;
   if (i === edIn && editing) fitEditor();
-});
+}
 function typeKey(i, key, name) {
   const fresh = kpFresh, all = i.value, cur = fresh ? '' : all; kpFresh = false;
   if (key === 'clear') { i.value = ''; return; }
@@ -2989,7 +3086,7 @@ function describe(c, fromLine) {
   }
 }
 const fval = (o, num) => esc(o && o.ex || num);
-const fxNote = (o, txt) => o && o.ex ? `<p class="hint"><span class="fx">${esc(o.ex)}</span> = ${txt}</p>` : '';
+const fxNote = (o, txt) => o && o.ex ? `<p class="hint fxnote"><span class="fx">${esc(o.ex)}</span> = ${txt}</p>` : '';
 function rulesList(cons, fromLine) {
   if (!cons.length) return '<p class="hint">No constraints yet.</p>';
   return '<ul class="active-rules">' + cons.map(c => `<li><span>${describe(c, fromLine)}${c.ex ? ` <span class="fx">= ${c.type === 'pdist' || c.type === 'ppdist' ? fmtLen(c.v) : esc(c.ex)}</span>` : ''}</span>${c.type === 'pdist' || c.type === 'ppdist'
@@ -3029,8 +3126,10 @@ function selHTML() {
     return `<div class="sel-head"><span class="tag">${esc(l.name)}</span><span class="title">${l.aux ? 'Guide line' : 'Line'}</span><button class="btn-danger" type="button" data-act="del">Delete</button></div>
       <label class="field"><span>Length</span><span class="inbox"><input id="inLen" inputmode="decimal" value="${fval(conOf('len', c => c.l === l.id), inputLen(L))}"><em>${unitName()}</em></span>
         <button type="button" class="lock" data-lock="len" aria-pressed="${has('len')}" aria-label="Lock length">${LOCK_SVG}</button></label>
+      ${fxNote(conOf('len', c => c.l === l.id), fmtLen(L))}
       <label class="field"><span>Angle from horizontal</span><span class="inbox"><input id="inAng" inputmode="decimal" value="${fval(conOf('ang', c => c.l === l.id), inputAng(t))}"><em>°</em></span>
         <button type="button" class="lock" data-lock="ang" aria-pressed="${has('ang')}" aria-label="Lock angle">${LOCK_SVG}</button></label>
+      ${fxNote(conOf('ang', c => c.l === l.id), fmtAng(t))}
       ${facts}
       ${runFact(l)}
       ${qtyHTML('line', l.id)}
@@ -3074,7 +3173,7 @@ function selHTML() {
   if (sel.type === 'note') {
     const n = noteById(sel.id);
     return `<div class="sel-head"><span class="tag">T</span><span class="title">Text</span><button class="btn-danger" type="button" data-act="del">Delete</button></div>
-      <textarea id="inNote" class="note-in" rows="3" aria-label="Text">${esc(n.text)}</textarea>
+      <textarea id="inNote" data-text="1" class="note-in" rows="3" aria-label="Text">${esc(n.text)}</textarea>
       <div class="rules"><button type="button" class="rule" data-act="noteadd"><b>↙</b>Add arrow</button>${(n.tips || []).length ? `<button type="button" class="rule" data-act="noterem">Remove arrow</button>` : ''}</div>
       <p class="hint">${(n.tips || []).length > 1 ? `${n.tips.length} arrows. ` : ''}Drag the text to move it. Drag a round handle to point that arrow at something else; Remove arrow takes the one you touched last. With Text you can also drag from another thing and let go on this text to add an arrow.</p>`;
   }
@@ -3568,7 +3667,8 @@ function makePrintPage(only = null, sheetTitle = null, guides = true, sub = '') 
   }
   printOnly = items ? new Set(items.map(m => m.type + ':' + m.id)) : null;
   printPts = items ? new Set(items.flatMap(entityPoints)) : null;
-  try { return buildPrintPage(sheetTitle, sub); } finally { printOnly = null; printPts = null; }
+  printing = true;
+  try { return buildPrintPage(sheetTitle, sub); } finally { printing = false; printOnly = null; printPts = null; }
 }
 function buildPrintPage(sheetTitle, sub = '') {
   const B0 = bounds(), Bl = B0 && boundsWithLabels(1), landscape = !Bl || (Bl.x1 - Bl.x0) >= (Bl.y1 - Bl.y0);
