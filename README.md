@@ -20,4 +20,4 @@ python3 build.py
 2. Tap the Share button and choose **Add to Home Screen**.
 3. Open Snekkerblokk from the Home Screen. It runs full screen and works offline after the first visit.
 
-Drawings are stored in the app on the iPad. Use **Save file** to keep a copy in Files or iCloud, and **Open file** to load it again.
+Drawings are stored in the app on the iPad. Use **Save file** to keep a copy in Files or iCloud, and **Open file** to load it again. **Share drawing** sends a link with the whole drawing inside it; whoever opens it gets their own copy to edit.

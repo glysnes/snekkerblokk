@@ -227,6 +227,20 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
 .overlay img{box-shadow:0 4px 16px rgb(0 0 0 / .25);align-self:center;width:auto;height:auto;object-fit:contain;min-height:0}
 .ctl.primary{background:var(--select);border-color:var(--select);color:var(--chrome);font-weight:600}
 
+/* oppstartsbilde: tegner huset strek for strek og toner ut av seg selv */
+.splash{position:fixed;inset:0;z-index:100;background:#13212e;color:#e6eef5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;
+  background-image:linear-gradient(#1b3046 1px,transparent 1px),linear-gradient(90deg,#1b3046 1px,transparent 1px);background-size:32px 32px;background-position:center;animation:splashOut .35s ease-in 1.55s forwards}
+.splash svg{width:min(190px,42vw);height:auto;overflow:visible}
+.splash path{fill:none;stroke-width:6.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:splashDraw .75s ease-in-out .1s forwards}
+.splash path.roof{stroke-width:6.4;animation-duration:.4s;animation-delay:.75s}
+.splash strong{font-size:40px;font-weight:700;letter-spacing:.01em;line-height:1}
+.splash small{display:block;margin-top:10px;font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:#8da1b4}
+.splash div{animation:splashText .5s ease-out .45s both}
+@keyframes splashDraw{to{stroke-dashoffset:0}}
+@keyframes splashText{from{opacity:0;transform:translateY(8px)}}
+@keyframes splashOut{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion: reduce){ .splash path{animation:none;stroke-dashoffset:0} .splash div{animation:none} .splash{animation-delay:.9s;animation-duration:.01s} }
+
 @media (max-width: 760px){
   .brand small{display:none}
   .brand > div{display:none}
@@ -267,6 +281,9 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <div class="menu-head">Drawings</div>
         <div class="menu-list" id="drawList"></div>
         <button class="menu-item" type="button" id="newDraw">+ New drawing</button>
+        <hr>
+        <button class="menu-item" type="button" id="shareLink">Share drawing …<small>Send a link that opens a copy others can edit</small></button>
+        <button class="menu-item" type="button" id="openLink">Open shared link …<small>Copy the link you got, then tap here</small></button>
         <hr>
         <button class="menu-item" type="button" id="saveFile">Save file …<small>To Files or iCloud</small></button>
         <button class="menu-item" type="button" id="openFile">Open file …<small>Load a saved drawing</small></button>
@@ -353,6 +370,10 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
   <div class="badge" id="badge"></div>
 </div>
 
+<div class="splash" id="splash" aria-hidden="true">
+  <svg viewBox="18 18 64 66"><path pathLength="1" stroke="#e6eef5" d="M24 48V78H76V48H24M76 48 50 24"/><path class="roof" pathLength="1" stroke="#5ddfbd" d="M24 48 50 24"/></svg>
+  <div><strong>Snekkerblokk</strong><small>Sketch · measure · cut</small></div>
+</div>
 <div class="keypad" id="keypad" hidden aria-label="Number pad">
   <div class="kp-vars" id="kpVars" hidden></div>
   <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" data-k="/" class="op" aria-label="Divide">÷</button><button type="button" data-k="back" aria-label="Delete">⌫</button>
@@ -374,6 +395,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <p class="hint"><b>Dimension in the way?</b> Drag the dimension or angle wherever you want it, with Pencil or finger. Drag it back and it returns to its place. A short tap lets you type a new value.</p>
         <p class="hint"><b>Change a dimension:</b> tap the number in the drawing and type the value you want. The dimension is locked and the line changes. Locked dimensions have a coloured background.</p>
         <p class="hint"><b>Variables:</b> tap <b>Variables</b> at the top and give a dimension a name, for example width = 600. Wherever you set a length, angle, radius, diameter or distance you can then use the name instead of a number, also in a calculation: width/2 - 5. The number pad has a button for each variable. When you change the variable, everything that uses it follows. A variable can be a length, an angle (°) or a plain number (×), and can be calculated from other variables. You can also use sqrt, sin, cos, tan, asin, acos and atan, and write units, as in 5 mm or 2 m.</p>
+        <p class="hint"><b>Share a drawing:</b> tap the drawing name at the top and <b>Share drawing</b>. You send a link with the whole drawing inside it. The person who opens it gets their own copy to change, and can send it back the same way. Nothing you already have is replaced. The link opens in the browser. To get the drawing into Snekkerblokk on your Home Screen, copy the link and tap <b>Open shared link</b> there.</p>
         <p class="hint"><b>Locked or free:</b> lines in the same colour as the text (black, or white in dark mode) are locked by dimensions and constraints. Blue lines can still move, as in Fusion.</p>
         <p class="hint"><b>Constraints</b> decide how things relate: horizontal, vertical, parallel, perpendicular, equal length, midpoint. Select a line or a point and tap a constraint. Constraints hold while you drag with Move.</p>
         <p class="hint">Lengths are measured point to point along the line. Allow for material thickness yourself. Saw angles are measured from a square cut (0°).</p>
@@ -522,7 +544,7 @@ const inputAng = d => nfA.format(Math.round(d * 10) / 10);
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 let toastTimer;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 3200); }
+function toast(msg, ms = 3200) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, ms); }
 
 /* ---------- angre ---------- */
 const snapshot = () => JSON.stringify({ points: doc.points, lines: doc.lines, strokes: doc.strokes, cons: doc.cons, circles: doc.circles, arcs: doc.arcs, labelOffs: doc.labelOffs, pins: doc.pins, notes: doc.notes, vars: doc.vars, exUnit: doc.exUnit });
@@ -3421,16 +3443,104 @@ $('#fileIn').addEventListener('change', async e => {
   if (!f) return;
   try {
     const o = JSON.parse(await f.text()), d = o.drawing || o;
-    if (!d || typeof d.points !== 'object' || !Array.isArray(d.lines)) throw new Error('format');
-    flushSave();
-    d.id = uid(); d.updated = Date.now(); d.rute = d.rute || 10; d.name = d.name || f.name.replace(/\.(d-rafter|snekkerblokk)\.json$|\.json$/, '');
-    delete d.view;
-    openDoc(d); flushSave(); syncControls();
+    d.name = d.name || f.name.replace(/\.(d-rafter|snekkerblokk)\.json$|\.json$/, '');
+    importDrawing(d);
     toast('Opened “' + d.name + '”.');
   } catch (err) {
     toast('The file could not be opened. Is it a file saved from Snekkerblokk?');
   }
 });
+
+// En tegning utenfra (fil eller lenke) blir alltid en ny tegning. Den kan være laget av hvem som helst, så innholdet sjekkes:
+// bare tegningens navn, tekster og uttrykk kan ha fri tekst, resten er tall, id-er og korte navn
+function checkDrawing(d) {
+  const bad = () => new Error('format');
+  if (!d || typeof d !== 'object' || !d.points || typeof d.points !== 'object' || !Array.isArray(d.lines)) throw bad();
+  for (const key of ['cons', 'circles', 'arcs', 'strokes', 'pins', 'notes', 'vars']) if (d[key] !== undefined && !Array.isArray(d[key])) throw bad();
+  const SAFE = /^[\p{L}\d_:|.,\-° ]*$/u;
+  const walk = (v, free) => {
+    if (typeof v === 'string') { if (!free && !SAFE.test(v)) throw bad(); }
+    else if (typeof v === 'number') { if (!isFinite(v)) throw bad(); }
+    else if (Array.isArray(v)) v.forEach(x => walk(x));
+    else if (v && typeof v === 'object') for (const key in v) { if (!SAFE.test(key) || key === '__proto__') throw bad(); walk(v[key], key === 'text' || key === 'ex' || (v === d && key === 'name')); }
+  };
+  walk(d);
+  const pt = id => { const p = Object.hasOwn(d.points, id) && d.points[id]; if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') throw bad(); };
+  Object.keys(d.points).forEach(pt);
+  d.lines.forEach(l => { pt(l.a); pt(l.b); });
+  (d.circles || []).forEach(c => { pt(c.c); if (!(c.r > 0)) throw bad(); });
+  (d.arcs || []).forEach(A => { pt(A.a); pt(A.b); pt(A.c); });
+  for (const st of d.strokes || []) if (!Array.isArray(st.pts)) throw bad();
+  for (const V of d.vars || []) if (typeof V.name !== 'string' || typeof V.ex !== 'string' || !['len', 'ang', 'num'].includes(V.kind)) throw bad();
+  if (d.exUnit && !['mm', 'cm'].includes(d.exUnit)) throw bad();
+}
+function importDrawing(d) {
+  checkDrawing(d);
+  flushSave();
+  const taken = new Set(Object.values(store.drawings).map(o => o.name)), base = String(d.name || 'Drawing');
+  let name = base; for (let i = 2; taken.has(name); i++) name = `${base} (${i})`;
+  d.id = uid(); d.updated = Date.now(); d.rute = +d.rute || 10; d.name = name; delete d.view;
+  const back = JSON.parse(JSON.stringify(doc));
+  try { openDoc(d); cleanup(); snapshot(); computeDof(); render(); } catch (e) { openDoc(back); throw e; }
+  flushSave(); syncControls();
+}
+
+/* ---------- dele som lenke ---------- */
+// Hele tegningen ligger pakket etter # i lenken. Den delen sendes aldri til nettstedet, bare til den som får lenken.
+const SHARE_BASE = 'https://glysnes.github.io/snekkerblokk/', SHARE_MAX = 8000;
+async function pipeBytes(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+// korte id-er og avrundede tall gir en kortere lenke
+function compactDoc() {
+  const d = JSON.parse(JSON.stringify(doc)), ids = new Map();
+  for (const key of ['view', 'id', 'updated']) delete d[key];
+  for (const id in d.points) ids.set(id, 'p' + ids.size);
+  for (const key of ['lines', 'circles', 'arcs', 'strokes', 'cons', 'notes', 'vars']) for (const o of d[key] || []) ids.set(o.id, 'e' + ids.size);
+  const str = s => s.split(/([:|])/).map(t => ids.get(t) || t).join('');
+  // bare points og labelOffs har id-er som nøkler; ellers er nøkkelen et feltnavn (som l2) og står
+  const walk = (v, key) => typeof v === 'string' ? (['name', 'text', 'ex', 'type', 'kind', 'exUnit'].includes(key) ? v : str(v))
+    : typeof v === 'number' ? Math.round(v * 1e7) / 1e7 : Array.isArray(v) ? v.map(x => walk(x))
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([q, x]) => [key === 'points' || key === 'labelOffs' ? str(q) : q, walk(x, q)])) : v;
+  return walk(d);
+}
+async function shareURL() {
+  const z = await pipeBytes(new TextEncoder().encode(JSON.stringify(compactDoc())), new CompressionStream('deflate-raw'));
+  let bin = ''; for (const b of z) bin += String.fromCharCode(b);
+  return SHARE_BASE + '#d=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function readShared(text) {
+  const m = /#d=([\w-]+)/.exec(text || ''); if (!m) return null;
+  const bin = atob(m[1].replace(/-/g, '+').replace(/_/g, '/'));
+  return JSON.parse(new TextDecoder().decode(await pipeBytes(Uint8Array.from(bin, c => c.charCodeAt(0)), new DecompressionStream('deflate-raw'))));
+}
+async function openShared(text) {
+  try {
+    const d = await readShared(text); if (!d) return false;
+    importDrawing(d); closeMenus();
+    toast(`Opened “${doc.name}”. This is your own copy.`, 5000);
+  } catch (e) { toast('The link could not be opened. Part of it may be missing. Ask for it again.', 5000); }
+  return true;
+}
+$('#shareLink').addEventListener('click', async () => {
+  closeMenus(); flushSave();
+  let url = null; try { url = await shareURL(); } catch (e) {}
+  if (!url || url.length > SHARE_MAX) { toast('This drawing is too large for a link, so it is shared as a file. Use Open file to load it.', 6000); $('#saveFile').click(); return; }
+  try { if (navigator.share) { await navigator.share({ title: 'Snekkerblokk: ' + (doc.name || 'Untitled'), url }); return; } }
+  catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it in a message.'); } catch (e) { prompt('Copy this link:', url); }
+});
+$('#openLink').addEventListener('click', async () => {
+  let text = ''; try { text = await navigator.clipboard.readText(); } catch (e) {}
+  if (!/#d=/.test(text)) text = prompt('Paste the link to the drawing:') || '';
+  if (!text) return;
+  if (!await openShared(text)) toast('That is not a link to a Snekkerblokk drawing.');
+});
+// åpnet fra en delt lenke: hent tegningen, og fjern den fra adressen så den ikke åpnes på nytt ved omlasting
+function takeHash() {
+  if (!/^#d=/.test(location.hash)) return;
+  const h = location.hash; history.replaceState(null, '', location.pathname + location.search);
+  openShared(h);
+}
+window.addEventListener('hashchange', takeHash);
 
 /* ---------- bilde ---------- */
 // A4-ark: topptekst med logo, navn og dato, og tegningen i en ramme med runde hjørner
@@ -3730,6 +3840,8 @@ panel.hidden = true;
 openDoc(startDoc);
 if (!store.drawings[doc.id]) flushSave();
 syncControls();
+takeHash();
+{ const sp = $('#splash'); sp.addEventListener('pointerdown', () => sp.remove()); sp.addEventListener('animationend', e => { if (e.animationName === 'splashOut') sp.remove(); }); }
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
 new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 window.addEventListener('resize', () => { closeEditor(false); requestRender(); });
