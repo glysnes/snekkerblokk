@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "e88ad34", "label": "30.12.2026 15:32"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "99a0fc0", "label": "31.12.2026 07:45"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -122,13 +122,27 @@ select.ctl{padding-right:6px}
 
 .panel{position:absolute;z-index:4;right:max(12px,calc(env(safe-area-inset-right,0px) + 8px));top:var(--float-top);max-height:calc(100% - var(--float-top) - env(safe-area-inset-bottom,0px) - 12px);
   width:330px;display:flex;flex-direction:column;background:var(--chrome);border:1px solid var(--chrome-line);border-radius:14px;box-shadow:0 6px 20px rgb(0 0 0 / .08);overflow:hidden}
-.keypad{position:fixed;z-index:40;display:grid;grid-template-columns:repeat(4,56px);grid-auto-rows:52px;gap:6px;padding:8px;
+.keypad{position:fixed;z-index:40;display:grid;grid-template-columns:repeat(5,56px);grid-auto-rows:52px;gap:6px;padding:8px;
   background:var(--chrome);border:1px solid var(--chrome-line);border-radius:14px;box-shadow:0 12px 32px rgb(0 0 0 / .28);touch-action:manipulation}
 .keypad button{border:1px solid var(--chrome-line);background:var(--paper);border-radius:10px;font-family:var(--font-num);font-size:22px;color:var(--chrome-fg);
   -webkit-user-select:none;user-select:none}
 .keypad button:active{background:var(--hover)}
 .keypad .wide{grid-column:span 2}
 .keypad .ok{grid-row:span 2;background:var(--select);border-color:var(--select);color:var(--chrome);font-family:var(--font-ui);font-weight:700;font-size:18px}
+.keypad .op{color:var(--measure)}
+.kp-vars{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;max-height:88px;overflow-y:auto}
+.keypad .kp-vars button{height:38px;padding:0 12px;font-size:16px;border-radius:19px;color:var(--select)}
+.menu.vars{box-sizing:border-box;width:426px;max-width:calc(100vw - 24px);padding:8px 12px 12px}
+.vars-box{display:flex;flex-direction:column;gap:8px;padding:0 4px}
+.var-row{display:grid;grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr) 62px 32px;align-items:center;gap:6px}
+.var-row input,.var-row select{height:40px;width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--chrome-line);border-radius:8px;background:var(--paper);padding:0 8px;font-family:var(--font-num);font-size:16px;color:var(--chrome-fg);-webkit-user-select:text;user-select:text}
+.var-row select{padding:0 4px;font-size:14px}
+.var-row input:focus{outline:none;border-color:var(--select)}
+.var-row button{width:32px;height:40px;border:0;background:transparent;border-radius:6px;color:var(--chrome-muted);font-size:20px;line-height:1}
+.var-row button:hover{color:var(--danger)}
+.var-row i{font-style:normal;text-align:center;color:var(--chrome-muted)}
+.var-row small{grid-column:1/-1;font-size:12px;color:var(--chrome-muted)}
+.fx{font-family:var(--font-num);font-weight:500;color:var(--select)}
 .panel-bar{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 0 16px}
 .panel-close{width:36px;height:36px;border:0;background:transparent;border-radius:8px;font-size:22px;line-height:1;color:var(--chrome-muted)}
 .panel-close:hover{background:var(--hover);color:var(--chrome-fg)}
@@ -238,6 +252,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
   .rail button{width:46px;height:46px}
   .badge{display:none}
 }
+@media (max-width: 480px){ .ibtn{width:38px} .doc-btn{max-width:100%} .iconbar .menu-wrap{position:static} .iconbar .menu{right:12px} }
 @media (prefers-reduced-motion: no-preference){ .ctl,.rail button,.rule{transition:background-color .12s,color .12s} }
 </style>
 
@@ -286,6 +301,14 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Fit</span></button>
       <button id="imgBtn" class="ibtn" type="button" title="Print on A4 or save as PDF">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg><span>Print</span></button>
+      <div class="menu-wrap">
+        <button id="varsBtn" class="ibtn" type="button" aria-haspopup="true" aria-expanded="false" title="Variables: names you can use instead of numbers">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 4C5 8 5 16 8 20M16 4c3 4 3 12 0 16M10 9.5l4 5M14 9.5l-4 5"/></svg><span>Variables</span></button>
+        <div class="menu right vars" id="varsMenu" hidden>
+          <div class="menu-head">Variables</div>
+          <div id="varsBox" class="vars-box"></div>
+        </div>
+      </div>
       <div class="menu-wrap">
         <button id="partsBtn" class="ibtn" type="button" aria-haspopup="true" aria-expanded="false" title="Parts list: every part with length and angle">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg><span>Parts</span></button>
@@ -349,10 +372,11 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
 </div>
 
 <div class="keypad" id="keypad" hidden aria-label="Number pad">
-  <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" data-k="back" aria-label="Delete">⌫</button>
-  <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="clear">C</button>
-  <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="ok" class="ok">OK</button>
-  <button type="button" data-k="0" class="wide">0</button><button type="button" data-k=".">.</button>
+  <div class="kp-vars" id="kpVars" hidden></div>
+  <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" data-k="/" class="op" aria-label="Divide">÷</button><button type="button" data-k="back" aria-label="Delete">⌫</button>
+  <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="*" class="op" aria-label="Multiply">×</button><button type="button" data-k="clear">C</button>
+  <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="-" class="op" aria-label="Minus">−</button><button type="button" data-k="ok" class="ok">OK</button>
+  <button type="button" data-k="0">0</button><button type="button" data-k=".">.</button><button type="button" data-k="()" class="op" aria-label="Parenthesis">( )</button><button type="button" data-k="+" class="op" aria-label="Plus">+</button>
 </div>
 <div class="overlay" id="helpOverlay" hidden>
   <div class="box help-box">
@@ -367,6 +391,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
         <p class="hint"><b>Select:</b> drag a box around objects, or tap them to add or remove. In the panel you can copy, paste, duplicate, delete, mirror across a line or flip. With Move you drag the whole selection. Keyboard: ⌘C, ⌘V, ⌘D, Delete.</p>
         <p class="hint"><b>Dimension in the way?</b> Drag the dimension or angle wherever you want it, with Pencil or finger. Drag it back and it returns to its place. A short tap lets you type a new value.</p>
         <p class="hint"><b>Change a dimension:</b> tap the number in the drawing and type the value you want. The dimension is locked and the line changes. Locked dimensions have a coloured background.</p>
+        <p class="hint"><b>Variables:</b> tap <b>Variables</b> at the top and give a dimension a name, for example width = 600. Wherever you set a length, angle, radius, diameter or distance you can then use the name instead of a number, also in a calculation: width/2 - 5. The number pad has a button for each variable. When you change the variable, everything that uses it follows. A variable can be a length, an angle (°) or a plain number (×), and can be calculated from other variables. You can also use sqrt, sin, cos, tan, asin, acos and atan, and write units, as in 5 mm or 2 m.</p>
         <p class="hint"><b>Locked or free:</b> lines in the same colour as the text (black, or white in dark mode) are locked by dimensions and constraints. Blue lines can still move, as in Fusion.</p>
         <p class="hint"><b>Constraints</b> decide how things relate: horizontal, vertical, parallel, perpendicular, equal length, midpoint. Select a line or a point and tap a constraint. Constraints hold while you drag with Move.</p>
         <p class="hint">Lengths are measured point to point along the line. Allow for material thickness yourself. Saw angles are measured from a square cut (0°).</p>
@@ -507,11 +532,10 @@ const unitName = () => settings.unit;
 function lenNum(cm) { return settings.unit === 'mm' ? Math.round(cm * 10).toLocaleString('en-GB') : nf1.format(Math.round(cm * 10) / 10); }
 const fmtLen = cm => lenNum(cm) + ' ' + unitName();
 const fmtAng = d => nfA.format(Math.round(d * 10) / 10) + '°';
-const parseNum = s => parseFloat(String(s).replace(/\s/g, '').replace(',', '.'));
 const isAxis = t => t < 0.05 || Math.abs(t - 90) < 0.05;
 const hitR = () => lastPointerType === 'touch' ? 22 : 12;
 const degree = pid => doc.lines.filter(l => l.a === pid || l.b === pid).length;
-function inputLen(cm) { return settings.unit === 'mm' ? String(Math.round(cm * 10)) : nf1.format(Math.round(cm * 10) / 10).replace(/\s/g, ''); }
+function inputLen(cm) { return settings.unit === 'mm' ? String(Math.round(cm * 10)) : String(Math.round(cm * 10) / 10); }
 const inputAng = d => nfA.format(Math.round(d * 10) / 10);
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -519,14 +543,14 @@ let toastTimer;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 3200); }
 
 /* ---------- angre ---------- */
-const snapshot = () => JSON.stringify({ points: doc.points, lines: doc.lines, strokes: doc.strokes, cons: doc.cons, circles: doc.circles, arcs: doc.arcs, labelOffs: doc.labelOffs, pins: doc.pins, notes: doc.notes });
+const snapshot = () => JSON.stringify({ points: doc.points, lines: doc.lines, strokes: doc.strokes, cons: doc.cons, circles: doc.circles, arcs: doc.arcs, labelOffs: doc.labelOffs, pins: doc.pins, notes: doc.notes, vars: doc.vars, exUnit: doc.exUnit });
 function commit(before) {
   if (before === snapshot()) return;
   undoStack.push(before); if (undoStack.length > 200) undoStack.shift();
   redoStack = [];
   changed();
 }
-function restore(s) { const o = JSON.parse(s); doc.points = o.points; doc.lines = o.lines; doc.strokes = o.strokes; doc.cons = o.cons || []; doc.circles = o.circles || []; doc.arcs = o.arcs || []; doc.labelOffs = o.labelOffs || {}; doc.pins = o.pins || []; doc.notes = o.notes || []; }
+function restore(s) { const o = JSON.parse(s); doc.points = o.points; doc.lines = o.lines; doc.strokes = o.strokes; doc.cons = o.cons || []; doc.circles = o.circles || []; doc.arcs = o.arcs || []; doc.labelOffs = o.labelOffs || {}; doc.pins = o.pins || []; doc.notes = o.notes || []; doc.vars = o.vars || []; doc.exUnit = o.exUnit; syncExUnit(); }
 function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); validateSel(); changed(); }
 function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); validateSel(); changed(); }
 function validateSel() {
@@ -536,6 +560,243 @@ function validateSel() {
   if (!ok) sel = null;
 }
 function changed() { scheduleSave(); requestRender(true); }
+
+/* ---------- variabler og uttrykk ---------- */
+// doc.vars = [{ id, name, kind: 'len' | 'ang' | 'num', ex }]. Et mål som bruker en variabel har uttrykket i «ex»
+// ved siden av tallet: på regelen (c.v), eller på sirkelen (diameteren). Tall uten enhet i et uttrykk er i doc.exUnit.
+const UNIT_CM = { mm: 0.1, cm: 1, m: 100 };
+const FUNCS = {
+  sqrt: x => { if (x.v < 0) throw new Error('Cannot take the square root of a negative number.'); return { v: Math.sqrt(x.v), L: x.L / 2, A: x.A / 2 }; },
+  sin: x => trigArg(x, Math.sin), cos: x => trigArg(x, Math.cos), tan: x => trigArg(x, Math.tan),
+  asin: x => trigInv(x, Math.asin), acos: x => trigInv(x, Math.acos), atan: x => trigInv(x, Math.atan)
+};
+const plain = n => !n.L && !n.A;
+function trigArg(x, f) { if (x.L || (x.A && x.A !== 1)) throw new Error('sin, cos and tan need an angle.'); return { v: f(x.v / DEG), L: 0, A: 0 }; }
+function trigInv(x, f) { if (!plain(x)) throw new Error('asin, acos and atan need a plain number, for example height/width.'); return { v: f(x.v) * DEG, L: 0, A: 1 }; }
+function tokenize(src) {
+  const out = []; let i = 0;
+  const NUM = /(?:\d{1,3}(?: \d{3})+(?!\d)|\d+)(?:[.,]\d+)?|[.,]\d+/y, UNIT = /\s*(mm|cm|m|°)(?![\p{L}\d_])/uy, NAME = /\p{L}[\p{L}\d_]*/uy;
+  const at = re => { re.lastIndex = i; return re.exec(src); };
+  while (i < src.length) {
+    const s = i; let m;
+    if (/\s/.test(src[i])) { i++; continue; }
+    if ((m = at(NUM))) { i += m[0].length; out.push({ t: 'num', v: parseFloat(m[0].replace(/ /g, '').replace(',', '.')), s, e: i }); if ((m = at(UNIT))) { i += m[0].length; out.push({ t: 'unit', u: m[1], s, e: i }); } continue; }
+    if ((m = at(NAME))) { i += m[0].length; out.push({ t: 'name', name: m[0], s, e: i }); continue; }
+    const op = { '−': '-', '–': '-', '×': '*', '·': '*', '÷': '/', ':': '/' }[src[i]] || src[i];
+    if (!'+-*/()'.includes(op)) throw new Error(`“${src[i]}” cannot be used here.`);
+    i++; out.push({ t: op, s, e: i });
+    if (op === ')' && (m = at(UNIT))) { i += m[0].length; out.push({ t: 'unit', u: m[1], s, e: i }); }
+  }
+  return out;
+}
+const varByName = n => doc.vars.find(v => v.name.toLowerCase() === String(n).toLowerCase());
+// Regner ut et uttrykk. want: 'len' (svar i cm), 'ang' (grader) eller 'num'.
+// fixes: tall og parenteser uten enhet som ble brukt som lengde (trengs når appen bytter mellom mm og cm)
+function evalEx(src, want, stack = []) {
+  const T = tokenize(src), refs = new Set(), fixes = []; let p = 0;
+  const is = t => T[p] && T[p].t === t, bad = () => new Error('The calculation is not complete. Check it and try again.');
+  const as = (n, L, A) => {
+    if (n.L === L && n.A === A) return n;
+    if (plain(n) && L === 1 && !A) { fixes.push(n); return { ...n, v: n.v * UNIT_CM[doc.exUnit], L: 1 }; }
+    if (plain(n) && !L && A === 1) return { ...n, A: 1 };
+    return null;
+  };
+  const withUnit = n => {
+    if (!is('unit')) return n;
+    const u = T[p++]; if (!plain(n)) throw new Error('That already has a unit.');
+    return u.u === '°' ? { ...n, A: 1, e: u.e } : { ...n, v: n.v * UNIT_CM[u.u], L: 1, e: u.e };
+  };
+  const atom = () => {
+    const t = T[p]; if (!t) throw bad();
+    if (t.t === '-' || t.t === '+') { p++; const n = atom(); return { ...n, v: t.t === '-' ? -n.v : n.v, s: t.s, wrapped: false }; }
+    if (t.t === 'num') { p++; return withUnit({ v: t.v, L: 0, A: 0, s: t.s, e: t.e, wrapped: true }); }
+    if (t.t === '(') { p++; const n = sum(); if (!is(')')) throw new Error('A closing parenthesis is missing.'); const e = T[p++].e; return withUnit({ ...n, s: t.s, e, wrapped: true }); }
+    if (t.t !== 'name') throw bad();
+    p++;
+    const f = is('(') && FUNCS[t.name.toLowerCase()];
+    if (f) { const n = atom(), o = f(n); return { ...o, s: t.s, e: n.e, wrapped: false }; }
+    const V = varByName(t.name);
+    if (!V) throw new Error(`There is no variable called “${t.name}”.`);
+    if (stack.includes(V.id)) throw new Error(`“${V.name}” cannot depend on itself.`);
+    refs.add(V.id);
+    const n = evalEx(V.ex, V.kind, [...stack, V.id]);
+    return { v: n.v, L: V.kind === 'len' ? 1 : 0, A: V.kind === 'ang' ? 1 : 0, s: t.s, e: t.e, wrapped: false };
+  };
+  const prod = () => {
+    let a = atom();
+    while (is('*') || is('/')) {
+      const op = T[p++].t, b = atom(), g = op === '*' ? 1 : -1;
+      if (g < 0 && !b.v) throw new Error('Cannot divide by zero.');
+      a = { v: g > 0 ? a.v * b.v : a.v / b.v, L: a.L + g * b.L, A: a.A + g * b.A, s: a.s, e: b.e, wrapped: false };
+    }
+    return a;
+  };
+  const sum = () => {
+    let a = prod();
+    while (is('+') || is('-')) {
+      const g = T[p++].t === '+' ? 1 : -1; let b = prod();
+      const a2 = as(a, b.L, b.A), b2 = a2 ? b : as(b, a.L, a.A);
+      if (!a2 && !b2) throw new Error('Lengths and angles cannot be added together.');
+      a = { ...(a2 || a), v: (a2 || a).v + g * b2.v, e: b.e, wrapped: false };
+    }
+    return a;
+  };
+  let n = sum(); if (p < T.length) throw bad();
+  n = want === 'len' ? as(n, 1, 0) : want === 'ang' ? as(n, 0, 1) : plain(n) ? n : null;
+  if (!n) throw new Error(want === 'len' ? 'This needs a length, but the calculation does not give one.' : want === 'ang' ? 'This needs an angle, but the calculation does not give one.' : 'This needs a plain number, without a unit.');
+  if (!isFinite(n.v)) throw new Error('The calculation does not give a number.');
+  return { v: n.v, refs, fixes };
+}
+// det du skrev i et felt: tallet, og uttrykket hvis det bruker en variabel
+function readInput(text, kind) {
+  if (!String(text).trim()) return null;
+  try { const n = evalEx(String(text), kind); return { v: n.v, ex: n.refs.size ? String(text).trim() : undefined }; }
+  catch (e) { toast(e.message); return null; }
+}
+const setEx = (o, ex) => { if (ex) o.ex = ex; else delete o.ex; };
+const numText = v => String(+v.toPrecision(12));
+const acute = v => { const t = Math.abs(v); return t > 90 ? 180 - t : t; };
+// mål med uttrykk: hva slags tall det er, og tallet det har nå
+const conKind = c => c.type === 'ang' || c.type === 'angle2' ? 'ang' : 'len';
+const conNow = c => c.type === 'ang' ? acute(c.v) : c.v;
+const exOwners = () => [...doc.cons.filter(c => c.ex).map(o => ({ o, kind: conKind(o) })), ...doc.circles.filter(c => c.ex).map(o => ({ o, kind: 'len' }))];
+const allExprs = () => [...doc.vars.map(o => ({ o, kind: o.kind })), ...exOwners()];
+const usesVar = (ex, V) => { try { return tokenize(ex).some(t => t.t === 'name' && t.name.toLowerCase() === V.name.toLowerCase()); } catch (e) { return false; } };
+const swapName = (ex, V, to) => tokenize(ex).filter(t => t.t === 'name' && t.name.toLowerCase() === V.name.toLowerCase()).reverse().reduce((s, t) => s.slice(0, t.s) + to + s.slice(t.e), ex);
+// appen bytter mellom mm og cm: tall uten enhet i uttrykkene regnes om, så målene står
+function syncExUnit() {
+  const from = doc.exUnit, to = settings.unit;
+  if (from === to) return;
+  const next = !from ? [] : allExprs().map(({ o, kind }) => {
+    try {
+      const fx = evalEx(o.ex, kind).fixes.sort((a, b) => b.s - a.s);
+      return [o, fx.reduce((s, n) => {
+        const t = s.slice(n.s, n.e), T = tokenize(t);
+        const c = T.length === 1 ? numText(T[0].v * UNIT_CM[from] / UNIT_CM[to]) : (n.wrapped ? t : `(${t})`) + ' ' + from;
+        return s.slice(0, n.s) + c + s.slice(n.e);
+      }, o.ex)];
+    } catch (e) { return [o, o.ex]; }
+  });
+  for (const [o, ex] of next) o.ex = ex;
+  doc.exUnit = to;
+}
+// ett punkt i hver sammenhengende del uten låst punkt holdes i ro (nederst til venstre), så delen ikke glir bort
+function anchorPts() {
+  const up = {}, find = x => { while (up[x] !== x) x = up[x]; return x; };
+  for (const id in doc.points) up[id] = id;
+  const join = ids => ids.forEach(id => { up[find(id)] = find(ids[0]); });
+  doc.lines.forEach(l => join([l.a, l.b])); doc.arcs.forEach(A => join([A.a, A.b, A.c]));
+  doc.cons.forEach(c => { const ids = consPoints(c); if (ids.length) join(ids); });
+  const best = {}, fixed = new Set([...fixedPts()].map(find));
+  for (const id in doc.points) {
+    const f = find(id), p = P(id), b = best[f] && P(best[f]);
+    if (!b || p.y > b.y + 1e-6 || (Math.abs(p.y - b.y) <= 1e-6 && p.x < b.x)) best[f] = id;
+  }
+  return new Set(Object.keys(best).filter(f => !fixed.has(f)).map(f => best[f]));
+}
+// setter alle mål som bruker variabler til det uttrykkene gir nå. Store endringer tas i flere steg, så formen ikke vrenger seg
+function applyVars(before) {
+  const tg = [], ex = new Set(), lens = new Set();
+  for (const { o, kind } of exOwners()) {
+    const v = evalEx(o.ex, kind).v, isCirc = !o.type;
+    const ok = o.type === 'ang' ? v >= 0 && v <= 90 : o.type === 'angle2' ? v > 0 && v < 180 : o.type === 'pdist' || o.type === 'ppdist' ? v >= 0 : v > 0;
+    if (!ok) throw new Error(`Not possible: “${o.ex}” would be ${kind === 'ang' ? fmtAng(v) : fmtLen(v)}.`);
+    const now = isCirc ? 2 * o.r : conNow(o); if (Math.abs(now - v) < 1e-9) continue;
+    const to = isCirc ? v / 2 : o.type === 'ang' ? (o.v < 0 ? -1 : 1) * (Math.abs(o.v) > 90 ? 180 - v : v) : v;
+    tg.push({ o, k: isCirc ? 'r' : 'v', from: isCirc ? o.r : o.v, to });
+    for (const l of [o.l, o.l2]) if (l) ex.add(l);
+    if (o.type === 'len') lens.add(o.l);
+  }
+  if (tg.length) {
+    const pos = savePos(), hold = anchorPts();
+    const run = steps => {
+      loadPos(pos);
+      for (let i = 1; i <= steps; i++) {
+        const prev = savePos();
+        for (const t of tg) t.o[t.k] = t.from + (t.to - t.from) * i / steps;
+        if (!solveWithHold(hold, null, [...ex])) return false;
+        for (const id of lens) { const l = lineById(id), v = vec(l), a = prev[l.a], b = prev[l.b]; if ((b.x - a.x) * v.x + (b.y - a.y) * v.y <= 0) return false; }
+      }
+      return true;
+    };
+    if (![1, 6, 30].some(run)) throw new Error('Not possible: that value conflicts with other constraints.');
+  }
+  commit(before);
+}
+// alle endringer av variabler går her: stemmer ikke alt etterpå, blir tegningen som før
+function editVars(fn) {
+  const before = snapshot();
+  try { fn(); for (const V of doc.vars) evalEx(V.ex, V.kind, [V.id]); applyVars(before); return true; }
+  catch (e) { restore(before); toast(e.message); requestRender(true); return false; }
+}
+const varById = id => doc.vars.find(v => v.id === id);
+function varValue(V) { try { return evalEx(V.ex, V.kind, [V.id]).v; } catch (e) { return NaN; } }
+const varText = V => { const v = varValue(V); return !isFinite(v) ? '?' : V.kind === 'len' ? fmtLen(v) : V.kind === 'ang' ? fmtAng(v) : numText(+v.toFixed(4)); };
+function addVar() {
+  let name; for (let i = 0; ; i++) { name = nameFor(i).toLowerCase(); if (!varByName(name)) break; }
+  const V = { id: uid(), name, kind: 'len', ex: settings.unit === 'mm' ? '100' : '10' };
+  if (!editVars(() => doc.vars.push(V))) return;
+  renderVars();
+  const i = varsBox.querySelector(`[data-var="${V.id}"] [data-f="name"]`); i.focus(); i.select();
+}
+function renameVar(id, text) {
+  const name = text.trim().replace(/\s+/g, '_'), V = varById(id), other = varByName(name);
+  if (!name || name === V.name) return;
+  if (!/^\p{L}[\p{L}\d_]*$/u.test(name)) { toast('A name starts with a letter and has only letters, numbers and _.'); return; }
+  if (FUNCS[name.toLowerCase()]) { toast(`“${name}” is the name of a function. Choose another name.`); return; }
+  if (other && other !== V) { toast(`There is already a variable called “${other.name}”.`); return; }
+  editVars(() => { for (const { o } of allExprs()) if (usesVar(o.ex, V)) o.ex = swapName(o.ex, V, name); varById(id).name = name; });
+}
+// målene som brukte variabelen beholder verdien sin
+function removeVar(id) {
+  const V = varById(id), v = varValue(V), used = allExprs().filter(({ o }) => o !== V && usesVar(o.ex, V));
+  const lit = V.kind === 'len' ? numText(v / UNIT_CM[settings.unit]) + settings.unit : numText(v) + (V.kind === 'ang' ? '°' : '');
+  const ok = editVars(() => {
+    for (const { o, kind } of used) { o.ex = swapName(o.ex, V, v < 0 ? `(${lit})` : lit); if (!doc.vars.includes(o) && !evalEx(o.ex, kind).refs.size) delete o.ex; }
+    doc.vars = doc.vars.filter(o => o.id !== id);
+  });
+  if (ok && used.length) toast(`“${V.name}” removed. What used it keeps its value.`);
+}
+const varsBox = $('#varsBox');
+function renderVars() {
+  const kinds = V => [['len', settings.unit], ['ang', '°'], ['num', '×']].map(([k, t]) => `<option value="${k}"${V.kind === k ? ' selected' : ''}>${t}</option>`).join('');
+  const info = V => {
+    const n = allExprs().filter(({ o }) => o !== V && usesVar(o.ex, V)).length;
+    let calc = true; try { const T = tokenize(V.ex); calc = T.length > 1; } catch (e) {}
+    return (calc ? '= ' + varText(V) + ' · ' : '') + (n ? `used in ${n} ${n === 1 ? 'place' : 'places'}` : 'not used yet');
+  };
+  const rows = [...varsBox.querySelectorAll('[data-var]')], ids = doc.vars.map(V => V.id).join();
+  if (varsBox.childElementCount && rows.map(R => R.dataset.var).join() === ids) {
+    // samme rader: bare fyll inn verdiene, så feltet du skriver i ikke forsvinner
+    for (const R of rows) {
+      const V = varById(R.dataset.var), put = (f, v) => { const i = R.querySelector(`[data-f="${f}"]`); if (i !== document.activeElement) i.value = v; };
+      put('name', V.name); put('ex', V.ex); put('kind', V.kind);
+      R.querySelector('option').textContent = settings.unit; R.querySelector('small').textContent = info(V);
+    }
+    return;
+  }
+  varsBox.innerHTML = (doc.vars.length ? '' : '<p class="hint">Give a dimension a name, for example width = 600, and use the name instead of a number wherever you set a length or an angle. Change it here, and everything that uses it follows.</p>') +
+    doc.vars.map(V => `<div class="var-row" data-var="${esc(V.id)}"><input data-f="name" value="${esc(V.name)}" spellcheck="false" autocomplete="off" autocapitalize="none" autocorrect="off" aria-label="Name"><i>=</i><input data-f="ex" inputmode="decimal" value="${esc(V.ex)}" spellcheck="false" autocomplete="off" autocapitalize="none" autocorrect="off" aria-label="Value"><select data-f="kind" aria-label="Unit">${kinds(V)}</select><button type="button" data-act="delvar" aria-label="Delete variable">×</button><small>${esc(info(V))}</small></div>`).join('') +
+    `<button type="button" class="menu-item" data-act="addvar">+ Add variable</button>`;
+  prepNumInputs(varsBox);
+}
+function varField(t) {
+  const R = t.closest && t.closest('[data-var]'), f = t.dataset.f, V = R && varById(R.dataset.var); if (!V || !f) return;
+  const val = t.value;
+  if (val !== V[f]) {
+    if (f === 'name') renameVar(V.id, val);
+    else if (f === 'kind') editVars(() => { varById(V.id).kind = val; });
+    else if (val.trim() && val.trim() !== V.ex) editVars(() => { varById(V.id).ex = val.trim(); });
+  }
+  t.value = (varById(R.dataset.var) || V)[f];
+}
+varsBox.addEventListener('change', e => varField(e.target));
+varsBox.addEventListener('focusout', e => varField(e.target)); // tall fra talltastaturet gir ikke «change» av seg selv
+varsBox.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.dataset.act === 'addvar') addVar(); else { removeVar(b.closest('[data-var]').dataset.var); renderVars(); }
+});
+$('#varsBtn').addEventListener('click', () => { toggleMenu($('#varsBtn'), $('#varsMenu')); if (!$('#varsMenu').hidden) renderVars(); });
 
 /* ---------- regler (constraints) ---------- */
 const conOf = (type, f) => doc.cons.find(c => c.type === type && f(c));
@@ -669,12 +930,12 @@ function nearPts(pids) {
   for (const A of doc.arcs) if ([A.a, A.b, A.c].some(id => pids.includes(id))) [A.a, A.b, A.c].forEach(id => s.add(id));
   return s;
 }
-function setRad(A, r) {
+function setRad(A, r, ex) {
   const g = arcGeom(A);
   if (!(r > g.chord / 2 + 1e-6)) { toast(`The radius must be larger than half the span (${fmtLen(g.chord / 2)}).`); return; }
   const before = snapshot();
   const c = doc.cons.find(c => c.type === 'rad' && c.arc === A.id);
-  if (c) c.v = r; else doc.cons.push({ id: uid(), type: 'rad', arc: A.id, v: r });
+  if (c) { c.v = r; setEx(c, ex); } else doc.cons.push({ id: uid(), type: 'rad', arc: A.id, v: r, ex });
   // flytt sentrum langs midtnormalen, på samme side som før
   const M = { x: (g.a.x + g.b.x) / 2, y: (g.a.y + g.b.y) / 2 }, ux = (g.b.x - g.a.x) / g.chord, uy = (g.b.y - g.a.y) / g.chord;
   const nx = -uy, ny = ux, side = Math.sign((g.c.x - M.x) * nx + (g.c.y - M.y) * ny) || 1, d = Math.sqrt(r * r - g.chord * g.chord / 4);
@@ -760,26 +1021,26 @@ function addConstraint(c, hold, quiet) {
 }
 function removeCon(id) { const before = snapshot(); doc.cons = doc.cons.filter(c => c.id !== id); commit(before); }
 
-function setCircleR(c, r) {
+function setCircleR(c, r, ex) {
   if (!(r > 0)) { toast('Enter a value greater than zero.'); return; }
-  const before = snapshot(); c.r = r;
+  const before = snapshot(); c.r = r; setEx(c, ex);
   if (!solveWithHold(new Set(), new Set([c.c]))) { restore(before); toast('Not possible: the size conflicts with other constraints.'); requestRender(true); return; }
   commit(before);
 }
-function setDim(c, v) {
+function setDim(c, v, ex) {
   if (!(v >= 0)) { toast('Enter a value of zero or more.'); return; }
   const before = snapshot(), cc = doc.cons.find(x => x.id === c.id);
-  cc.v = v;
+  cc.v = v; setEx(cc, ex);
   const hold = cc.type === 'pdist' ? linePts(cc.l) : new Set([cc.p2]);
   if (!solveWithHold(hold, new Set([cc.p]))) { restore(before); toast('Not possible: the dimension conflicts with other constraints.'); requestRender(true); return; }
   commit(before);
 }
 function fixedEnd(l) { return degree(l.a) >= degree(l.b) ? ['a', 'b'] : ['b', 'a']; }
-function setLen(l, L) {
+function setLen(l, L, ex) {
   if (!(L > 0)) { toast('Enter a length greater than zero.'); return; }
   const before = snapshot();
   const c = conOf('len', c => c.l === l.id);
-  if (c) c.v = L; else doc.cons.push({ id: uid(), type: 'len', l: l.id, v: L });
+  if (c) { c.v = L; setEx(c, ex); } else doc.cons.push({ id: uid(), type: 'len', l: l.id, v: L, ex });
   const [fk, mk] = fixedEnd(l);
   if (doc.cons.length === 1 || !lineCons(l.id).some(c => c.type !== 'len')) {
     // ingen andre regler: bare flytt den løse enden langs streken
@@ -789,14 +1050,14 @@ function setLen(l, L) {
   if (!solveWithHold(new Set([l[fk]]), linePts(l.id), [l.id])) { restore(before); toast('Not possible: the length conflicts with other constraints.'); requestRender(true); return; }
   commit(before);
 }
-function setAng(l, v) {
+function setAng(l, v, ex) {
   if (!(v >= 0 && v <= 90)) { toast('The angle must be between 0 and 90°.'); return; }
   const before = snapshot();
   doc.cons = doc.cons.filter(c => !(c.l === l.id && (c.type === 'h' || c.type === 'v' || c.type === 'ang')));
   const phi = rawAng(P(l.a), P(l.b));
   let np;
   if (phi >= 0 && phi <= 90) np = v; else if (phi > 90) np = 180 - v; else if (phi >= -90) np = -v; else np = -(180 - v);
-  doc.cons.push({ id: uid(), type: 'ang', l: l.id, v: np });
+  doc.cons.push({ id: uid(), type: 'ang', l: l.id, v: np, ex });
   const [fk, mk] = fixedEnd(l), f = P(l[fk]), m = P(l[mk]);
   if (!lineCons(l.id).some(c => c.type !== 'ang')) {
     const L = Math.hypot(m.x - f.x, m.y - f.y), dir = fk === 'a' ? np : np + 180;
@@ -805,11 +1066,12 @@ function setAng(l, v) {
   if (!solveWithHold(new Set([l[fk]]), linePts(l.id), [l.id])) { restore(before); toast('Not possible: the angle conflicts with other constraints.'); requestRender(true); return; }
   commit(before);
 }
-function setJoint(pid, l1, l2, v) {
+const jointCon = (pid, l1, l2) => doc.cons.find(c => c.type === 'angle2' && c.p === pid && ((c.l === l1 && c.l2 === l2) || (c.l === l2 && c.l2 === l1)));
+function setJoint(pid, l1, l2, v, ex) {
   if (!(v > 0 && v < 180)) { toast('The angle must be between 0 and 180°.'); return; }
   const before = snapshot();
-  let c = doc.cons.find(c => c.type === 'angle2' && c.p === pid && ((c.l === l1 && c.l2 === l2) || (c.l === l2 && c.l2 === l1)));
-  if (c) { c.l = l1; c.l2 = l2; c.v = v; } else doc.cons.push({ id: uid(), type: 'angle2', p: pid, l: l1, l2, v });
+  let c = jointCon(pid, l1, l2);
+  if (c) { c.l = l1; c.l2 = l2; c.v = v; setEx(c, ex); } else doc.cons.push({ id: uid(), type: 'angle2', p: pid, l: l1, l2, v, ex });
   // hold streken med flest forbindelser i den andre enden, la den andre svinge
   const A = lineById(l1), B = lineById(l2), oa = A.a === pid ? A.b : A.a, ob = B.a === pid ? B.b : B.a;
   const hold = new Set([pid, degree(oa) >= degree(ob) ? oa : ob]);
@@ -1565,32 +1827,38 @@ function fitView() {
 const editor = $('#editor'), edIn = $('#edIn');
 function openEditor(h) {
   const hit = h.hit;
-  let value, unit;
-  if (hit.kind === 'len') { const l = lineById(hit.line); value = inputLen(lenOf(l)); unit = unitName(); sel = { type: 'line', id: l.id }; }
-  else if (hit.kind === 'ang') { const l = lineById(hit.line); value = inputAng(acuteAng(l)); unit = '°'; sel = { type: 'line', id: l.id }; }
-  else if (hit.kind === 'rad') { const A = arcById(hit.arc); value = inputLen(arcGeom(A).r); unit = unitName(); sel = { type: 'arc', id: A.id }; }
-  else if (hit.kind === 'dia') { const c = circById(hit.circle); value = inputLen(2 * c.r); unit = unitName(); sel = { type: 'circle', id: c.id }; }
-  else if (hit.kind === 'dim') { const c = doc.cons.find(c => c.id === hit.con); if (!c) return; value = inputLen(c.v); unit = unitName(); }
-  else { const j = gaps(hit.p).find(j => j.u.line.id === hit.l1 && j.v.line.id === hit.l2); if (!j) return; value = inputAng(j.deg); unit = '°'; sel = { type: 'point', id: hit.p }; }
-  editing = hit;
+  let value, unit, src = null;
+  if (hit.kind === 'len') { const l = lineById(hit.line); value = inputLen(lenOf(l)); src = conOf('len', c => c.l === l.id); unit = unitName(); sel = { type: 'line', id: l.id }; }
+  else if (hit.kind === 'ang') { const l = lineById(hit.line); value = inputAng(acuteAng(l)); src = conOf('ang', c => c.l === l.id); unit = '°'; sel = { type: 'line', id: l.id }; }
+  else if (hit.kind === 'rad') { const A = arcById(hit.arc); value = inputLen(arcGeom(A).r); src = conOf('rad', c => c.arc === A.id); unit = unitName(); sel = { type: 'arc', id: A.id }; }
+  else if (hit.kind === 'dia') { const c = circById(hit.circle); value = inputLen(2 * c.r); src = c; unit = unitName(); sel = { type: 'circle', id: c.id }; }
+  else if (hit.kind === 'dim') { const c = doc.cons.find(c => c.id === hit.con); if (!c) return; value = inputLen(c.v); src = c; unit = unitName(); }
+  else { const j = gaps(hit.p).find(j => j.u.line.id === hit.l1 && j.v.line.id === hit.l2); if (!j) return; value = inputAng(j.deg); src = jointCon(hit.p, hit.l1, hit.l2); unit = '°'; sel = { type: 'point', id: hit.p }; }
+  editing = { ...hit, sx: h.sx };
   editor.style.left = h.sx + 'px'; editor.style.top = h.sy + 'px';
-  edIn.value = value; $('#edUnit').textContent = unit;
+  edIn.value = src && src.ex || value; $('#edUnit').textContent = unit; fitEditor();
   editor.hidden = false;
   edIn.focus(); edIn.select();
   requestRender(true);
 }
+// feltet vokser med uttrykket, men holder seg innenfor skjermen
+function fitEditor() {
+  edIn.style.width = Math.min(Math.max(92, edIn.value.length * 10.5 + 16), 280, innerWidth - 80) + 'px';
+  const w = edIn.offsetWidth / 2 + 40; editor.style.left = Math.max(w, Math.min(innerWidth - w, editing.sx)) + 'px';
+}
+edIn.addEventListener('input', () => { if (editing) fitEditor(); });
 function closeEditor(apply) {
   if (!editing) return;
   const hit = editing; editing = null; editor.hidden = true;
   if (!apply) { requestRender(true); return; }
-  const v = parseNum(edIn.value);
-  if (!isFinite(v)) { requestRender(true); return; }
-  if (hit.kind === 'len') { const l = lineById(hit.line); if (l) setLen(l, settings.unit === 'mm' ? v / 10 : v); }
-  else if (hit.kind === 'ang') { const l = lineById(hit.line); if (l) setAng(l, v); }
-  else if (hit.kind === 'rad') { const A = arcById(hit.arc); if (A) setRad(A, settings.unit === 'mm' ? v / 10 : v); }
-  else if (hit.kind === 'dia') { const c = circById(hit.circle); if (c) setCircleR(c, (settings.unit === 'mm' ? v / 10 : v) / 2); }
-  else if (hit.kind === 'dim') { const c = doc.cons.find(c => c.id === hit.con); if (c) setDim(c, settings.unit === 'mm' ? v / 10 : v); }
-  else if (P(hit.p)) setJoint(hit.p, hit.l1, hit.l2, v);
+  const q = readInput(edIn.value, hit.kind === 'ang' || hit.kind === 'joint' ? 'ang' : 'len');
+  if (!q) { requestRender(true); return; }
+  if (hit.kind === 'len') { const l = lineById(hit.line); if (l) setLen(l, q.v, q.ex); }
+  else if (hit.kind === 'ang') { const l = lineById(hit.line); if (l) setAng(l, q.v, q.ex); }
+  else if (hit.kind === 'rad') { const A = arcById(hit.arc); if (A) setRad(A, q.v, q.ex); }
+  else if (hit.kind === 'dia') { const c = circById(hit.circle); if (c) setCircleR(c, q.v / 2, q.ex); }
+  else if (hit.kind === 'dim') { const c = doc.cons.find(c => c.id === hit.con); if (c) setDim(c, q.v, q.ex); }
+  else if (P(hit.p)) setJoint(hit.p, hit.l1, hit.l2, q.v, q.ex);
   requestRender(true);
 }
 edIn.addEventListener('keydown', e => {
@@ -2082,7 +2350,7 @@ function fragmentOf(items) {
     points,
     lines: doc.lines.filter(l => lineIds.has(l.id)), circles: doc.circles.filter(c => circIds.has(c.id)), arcs: doc.arcs.filter(A => arcIds.has(A.id)),
     strokes: doc.strokes.filter(st => items.some(m => m.type === 'stroke' && m.id === st.id)),
-    cons: doc.cons.filter(inside)
+    cons: doc.cons.filter(inside), exUnit: doc.exUnit
   }));
 }
 // speiling over en linje gjennom Q med retning u (i tegningens koordinater)
@@ -2100,6 +2368,12 @@ function mirroredDirCons(c, M) {
   if (cs < 1e-6) return { ...c, type: 'v' };
   return { ...c, type: 'ang', v: a };
 }
+// et kopiert uttrykk beholdes bare når det gir samme mål her (f.eks. ikke i en tegning uten variabelen)
+function checkEx(o, now, kind, unit) {
+  if (!o.ex) return;
+  try { if (unit === doc.exUnit && Math.abs(evalEx(o.ex, kind).v - now) < 1e-6) return; } catch (e) {}
+  delete o.ex;
+}
 function insertFragment(frag, mapPt, M) {
   const pid = {}, lid = {}, cid = {}, aid = {}, out = [];
   for (const id in frag.points) {
@@ -2108,7 +2382,7 @@ function insertFragment(frag, mapPt, M) {
     pid[id] = (M && P(id) && Math.hypot(P(id).x - p.x, P(id).y - p.y) < 0.01) ? id : addPoint(p);
   }
   for (const l of frag.lines) { const nl = { ...l, id: uid(), a: pid[l.a], b: pid[l.b], name: nextName() }; lid[l.id] = nl.id; doc.lines.push(nl); out.push({ type: 'line', id: nl.id }); }
-  for (const c of frag.circles) { const nc = { ...c, id: uid(), c: pid[c.c], name: nextName() }; cid[c.id] = nc.id; doc.circles.push(nc); out.push({ type: 'circle', id: nc.id }); }
+  for (const c of frag.circles) { const nc = { ...c, id: uid(), c: pid[c.c], name: nextName() }; cid[c.id] = nc.id; checkEx(nc, 2 * nc.r, 'len', frag.exUnit); doc.circles.push(nc); out.push({ type: 'circle', id: nc.id }); }
   for (const A of frag.arcs) {
     const na = { ...A, id: uid(), a: pid[A.a], b: pid[A.b], c: pid[A.c], name: nextName() };
     if (M) { const t = na.a; na.a = na.b; na.b = t; } // speiling snur retningen på buen
@@ -2125,6 +2399,7 @@ function insertFragment(frag, mapPt, M) {
       else if (n.type === 'angle2') { const t = n.l; n.l = n.l2; n.l2 = t; }
       else if (n.type === 'tan' || n.type === 'pdist') n.side = -n.side;
     }
+    checkEx(n, conNow(n), conKind(n), frag.exUnit);
     doc.cons.push(n);
   }
   return out;
@@ -2242,6 +2517,9 @@ function prepNumInputs(root) {
 }
 function openKeypad(inp) {
   kpInput = inp; kpFresh = true;
+  const own = inp.closest('[data-var]'), vs = doc.vars.filter(V => !own || V.id !== own.dataset.var);
+  $('#kpVars').innerHTML = vs.map(V => `<button type="button" data-k="var" data-name="${esc(V.name)}">${esc(V.name)}</button>`).join('');
+  $('#kpVars').hidden = !vs.length;
   keypad.hidden = false;
   const r = inp.getBoundingClientRect(), kw = keypad.offsetWidth, kh = keypad.offsetHeight, W = innerWidth, H = innerHeight;
   let x = Math.min(Math.max(8, r.right - kw), W - kw - 8), y = r.bottom + 8;
@@ -2258,13 +2536,23 @@ keypad.addEventListener('pointerdown', e => {
   const b = e.target.closest('[data-k]'), i = kpInput; if (!b || !i) return;
   const key = b.dataset.k;
   if (key === 'ok') { i.dispatchEvent(new Event('change', { bubbles: true })); i.blur(); closeKeypad(); return; }
-  if (key === 'clear') { i.value = ''; kpFresh = false; return; }
-  if (key === 'back') { i.value = kpFresh ? '' : i.value.slice(0, -1); kpFresh = false; return; }
-  const cur = kpFresh ? '' : i.value;
-  if (key === '.') { if (!/[.,]/.test(cur)) i.value = (cur || '0') + '.'; }
-  else i.value = cur + key;
-  kpFresh = false;
+  typeKey(i, key, b.dataset.name);
+  i.scrollLeft = i.scrollWidth;
+  if (i === edIn && editing) fitEditor();
 });
+function typeKey(i, key, name) {
+  const fresh = kpFresh, all = i.value, cur = fresh ? '' : all; kpFresh = false;
+  if (key === 'clear') { i.value = ''; return; }
+  // slett fjerner et helt variabelnavn om gangen
+  if (key === 'back') { i.value = cur.replace(/(?:\p{L}[\p{L}\d_]*|[^])$/u, ''); return; }
+  // et regnetegn rett etter at feltet er åpnet regner videre på det som står der
+  if ('+-*/'.includes(key)) { i.value = all.replace(/[-+*/]$/, '') + key; return; }
+  const afterName = /\p{L}[\p{L}\d_]*$/u.test(cur), afterValue = afterName || /[\d.)°]$/.test(cur);
+  if (key === '()') { const open = (cur.match(/\(/g) || []).length > (cur.match(/\)/g) || []).length; i.value = cur + (afterValue ? (open ? ')' : '*(') : '('); return; }
+  if (key === 'var') { i.value = cur + (afterValue ? '*' : '') + name; return; }
+  if (key === '.' && /[.,]\d*$/.test(cur)) return;
+  i.value = cur + (afterName || /\)$/.test(cur) ? '*' : '') + (key === '.' && !/\d$/.test(cur) ? '0.' : key);
+}
 prepNumInputs(document);
 
 /* ---------- peker ---------- */
@@ -2481,6 +2769,7 @@ canvas.addEventListener('pointermove', e => {
     }
     case 'dragCircle': {
       const c = circById(action.circle), ce = P(c.c), st = settings.snap ? doc.rute / 2 : 0.5;
+      if (c.ex) { toast(`The diameter is set by “${c.ex}”. Change the variable, or type a number to drag freely.`); break; }
       c.r = Math.max(st, Math.round(Math.hypot(w.x - ce.x, w.y - ce.y) / st) * st);
       if (doc.cons.some(x => x.circle === c.id)) solve(new Set(), [], new Set([c.c]));
       requestRender(true); break;
@@ -2695,10 +2984,12 @@ function describe(c, fromLine) {
     case 'tan': return 'Touches ' + nm(c.l);
   }
 }
+const fval = (o, num) => esc(o && o.ex || num);
+const fxNote = (o, txt) => o && o.ex ? `<p class="hint"><span class="fx">${esc(o.ex)}</span> = ${txt}</p>` : '';
 function rulesList(cons, fromLine) {
   if (!cons.length) return '<p class="hint">No constraints yet.</p>';
-  return '<ul class="active-rules">' + cons.map(c => `<li><span>${describe(c, fromLine)}</span>${c.type === 'pdist' || c.type === 'ppdist'
-    ? `<input class="dim-in" inputmode="decimal" data-dim="${esc(c.id)}" value="${inputLen(c.v)}" aria-label="Avstand"><em class="dim-unit">${unitName()}</em>` : ''}<button type="button" data-del-con="${esc(c.id)}" aria-label="Remove constraint">×</button></li>`).join('') + '</ul>';
+  return '<ul class="active-rules">' + cons.map(c => `<li><span>${describe(c, fromLine)}${c.ex ? ` <span class="fx">= ${c.type === 'pdist' || c.type === 'ppdist' ? fmtLen(c.v) : esc(c.ex)}</span>` : ''}</span>${c.type === 'pdist' || c.type === 'ppdist'
+    ? `<input class="dim-in" inputmode="decimal" data-dim="${esc(c.id)}" value="${fval(c, inputLen(c.v))}" aria-label="Distance"><em class="dim-unit">${unitName()}</em>` : ''}<button type="button" data-del-con="${esc(c.id)}" aria-label="Remove constraint">×</button></li>`).join('') + '</ul>';
 }
 const ruleBtn = (rule, label, on, glyph) => `<button type="button" class="rule" data-rule="${rule}" aria-pressed="${!!on}">${glyph ? `<b>${glyph}</b>` : ''}${label}</button>`;
 
@@ -2732,9 +3023,9 @@ function selHTML() {
       }
     }
     return `<div class="sel-head"><span class="tag">${esc(l.name)}</span><span class="title">${l.aux ? 'Guide line' : 'Line'}</span><button class="btn-danger" type="button" data-act="del">Delete</button></div>
-      <label class="field"><span>Length</span><span class="inbox"><input id="inLen" inputmode="decimal" value="${inputLen(L)}"><em>${unitName()}</em></span>
+      <label class="field"><span>Length</span><span class="inbox"><input id="inLen" inputmode="decimal" value="${fval(conOf('len', c => c.l === l.id), inputLen(L))}"><em>${unitName()}</em></span>
         <button type="button" class="lock" data-lock="len" aria-pressed="${has('len')}" aria-label="Lock length">${LOCK_SVG}</button></label>
-      <label class="field"><span>Angle from horizontal</span><span class="inbox"><input id="inAng" inputmode="decimal" value="${inputAng(t)}"><em>°</em></span>
+      <label class="field"><span>Angle from horizontal</span><span class="inbox"><input id="inAng" inputmode="decimal" value="${fval(conOf('ang', c => c.l === l.id), inputAng(t))}"><em>°</em></span>
         <button type="button" class="lock" data-lock="ang" aria-pressed="${has('ang')}" aria-label="Lock angle">${LOCK_SVG}</button></label>
       ${facts}
       ${runFact(l)}
@@ -2750,8 +3041,9 @@ function selHTML() {
   if (sel.type === 'arc') {
     const A = arcById(sel.id), G = arcGeom(A), locked = doc.cons.find(c => c.type === 'rad' && c.arc === A.id);
     return `<div class="sel-head"><span class="tag">${esc(A.name)}</span><span class="title">${A.aux ? 'Guide arc' : 'Arc'}</span><button class="btn-danger" type="button" data-act="del">Delete</button></div>
-      <label class="field"><span>Radius</span><span class="inbox"><input id="inRad" inputmode="decimal" value="${inputLen(G.r)}"><em>${unitName()}</em></span>
+      <label class="field"><span>Radius</span><span class="inbox"><input id="inRad" inputmode="decimal" value="${fval(locked, inputLen(G.r))}"><em>${unitName()}</em></span>
         <button type="button" class="lock" data-lock-rad="1" aria-pressed="${!!locked}" aria-label="Lock radius">${LOCK_SVG}</button></label>
+      ${fxNote(locked, fmtLen(G.r))}
       <dl class="facts">
         <dt>Span</dt><dd>${fmtLen(G.chord)}</dd>
         <dt>Rise</dt><dd>${fmtLen(G.sag)}</dd>
@@ -2766,7 +3058,8 @@ function selHTML() {
   if (sel.type === 'circle') {
     const c = circById(sel.id);
     return `<div class="sel-head"><span class="tag">${esc(c.name)}</span><span class="title">${c.aux ? 'Guide circle' : 'Circle'}</span><button class="btn-danger" type="button" data-act="del">Delete</button></div>
-      <label class="field"><span>Diameter</span><span class="inbox"><input id="inDia" inputmode="decimal" value="${inputLen(2 * c.r)}"><em>${unitName()}</em></span><span></span></label>
+      <label class="field"><span>Diameter</span><span class="inbox"><input id="inDia" inputmode="decimal" value="${fval(c, inputLen(2 * c.r))}"><em>${unitName()}</em></span><span></span></label>
+      ${fxNote(c, fmtLen(2 * c.r))}
       <dl class="facts"><dt>Radius</dt><dd>${fmtLen(c.r)}</dd><dt>Circumference</dt><dd>${fmtLen(2 * Math.PI * c.r)}</dd></dl>
       <h4>Constraints</h4>
       <div class="rules">${ruleBtn('pdist', 'Distance from centre to line …', false, '↔')}${ruleBtn('ppdist', 'Distance to point …', false, '↔')}${ruleBtn('tan', 'Touches line …')}${ruleBtn('fix', 'Lock centre', isFixed(c.c))}<button type="button" class="rule" data-act="guide" aria-pressed="${!!c.aux}"><b>┄</b>Guide</button></div>
@@ -2783,7 +3076,7 @@ function selHTML() {
   }
   const pid = sel.id, gs = gaps(pid);
   const angleFields = gs.map(j => j.editable
-    ? `<label class="field joint"><span>Between ${esc(j.u.line.name)} and ${esc(j.v.line.name)}</span><span class="inbox"><input inputmode="decimal" data-joint="${esc(pid)}|${esc(j.u.line.id)}|${esc(j.v.line.id)}" value="${inputAng(j.deg)}"><em>°</em></span>
+    ? `<label class="field joint"><span>Between ${esc(j.u.line.name)} and ${esc(j.v.line.name)}</span><span class="inbox"><input inputmode="decimal" data-joint="${esc(pid)}|${esc(j.u.line.id)}|${esc(j.v.line.id)}" value="${fval(jointCon(pid, j.u.line.id, j.v.line.id), inputAng(j.deg))}"><em>°</em></span>
         <button type="button" class="lock" data-lock-joint="${esc(pid)}|${esc(j.u.line.id)}|${esc(j.v.line.id)}" aria-pressed="${j.locked}" aria-label="Lock angle">${LOCK_SVG}</button></label>`
     : `<p class="hint">Between ${esc(j.u.line.name)} and ${esc(j.v.line.name)}: ${fmtAng(j.deg)}</p>`).join('');
   const pc = doc.cons.filter(c => c.p === pid || c.p2 === pid);
@@ -2896,6 +3189,7 @@ function cutHTML() {
     `<h4 class="part-h">Total for everything</h4>${table(all, 'Parts')}<tfoot><tr><td colspan="4">${foot}</td></tr></tfoot></table>${shapesAll}`;
 }
 function updatePanel() {
+  if (!$('#varsMenu').hidden) renderVars();
   const ae = document.activeElement;
   if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && panel.contains(ae)) return;
   panelDirty = false;
@@ -2903,14 +3197,16 @@ function updatePanel() {
   if (!$('#partsMenu').hidden) cutBox.innerHTML = statusHTML() + cutHTML();
 }
 panel.addEventListener('change', e => {
-  const t = e.target, v = parseNum(t.value);
-  if (!isFinite(v)) { panelDirty = true; return; }
-  if (t.id === 'inLen' && sel && sel.type === 'line') setLen(lineById(sel.id), settings.unit === 'mm' ? v / 10 : v);
-  else if (t.id === 'inAng' && sel && sel.type === 'line') setAng(lineById(sel.id), v);
-  else if (t.id === 'inRad' && sel && sel.type === 'arc') setRad(arcById(sel.id), settings.unit === 'mm' ? v / 10 : v);
-  else if (t.id === 'inDia' && sel && sel.type === 'circle') setCircleR(circById(sel.id), (settings.unit === 'mm' ? v / 10 : v) / 2);
-  else if (t.dataset.dim) { const c = doc.cons.find(c => c.id === t.dataset.dim); if (c) setDim(c, settings.unit === 'mm' ? v / 10 : v); }
-  else if (t.dataset.joint) { const [p, l1, l2] = t.dataset.joint.split('|'); setJoint(p, l1, l2, v); }
+  const t = e.target, isAng = t.id === 'inAng' || !!t.dataset.joint;
+  if (!isAng && !['inLen', 'inRad', 'inDia'].includes(t.id) && !t.dataset.dim) return;
+  const q = readInput(t.value, isAng ? 'ang' : 'len');
+  if (!q) { panelDirty = true; return; }
+  if (t.id === 'inLen' && sel && sel.type === 'line') setLen(lineById(sel.id), q.v, q.ex);
+  else if (t.id === 'inAng' && sel && sel.type === 'line') setAng(lineById(sel.id), q.v, q.ex);
+  else if (t.id === 'inRad' && sel && sel.type === 'arc') setRad(arcById(sel.id), q.v, q.ex);
+  else if (t.id === 'inDia' && sel && sel.type === 'circle') setCircleR(circById(sel.id), q.v / 2, q.ex);
+  else if (t.dataset.dim) { const c = doc.cons.find(c => c.id === t.dataset.dim); if (c) setDim(c, q.v, q.ex); }
+  else if (t.dataset.joint) { const [p, l1, l2] = t.dataset.joint.split('|'); setJoint(p, l1, l2, q.v, q.ex); }
   panelDirty = true;
 });
 panel.addEventListener('focusout', () => setTimeout(() => requestRender(true), 0));
@@ -3023,7 +3319,7 @@ $('#penBtn').addEventListener('click', () => {
   requestRender();
 });
 $('#autoBtn').addEventListener('click', () => { settings.auto = !settings.auto; syncControls(); scheduleSave(); });
-$('#unitSel').addEventListener('change', e => { settings.unit = e.target.value; scheduleSave(); requestRender(true); });
+$('#unitSel').addEventListener('change', e => { settings.unit = e.target.value; syncExUnit(); scheduleSave(); requestRender(true); });
 $('#ruteSel').addEventListener('change', e => { doc.rute = +e.target.value; scheduleSave(); requestRender(true); });
 $('#fitBtn').addEventListener('click', fitView);
 // panelet til høyre vises bare når noe er valgt eller målt
@@ -3059,7 +3355,8 @@ function syncControls() {
 }
 /* ---------- menyer i menylinja ---------- */
 function closeMenus(except) {
-  document.querySelectorAll('.menu').forEach(m => { if (m !== except) m.hidden = true; });
+  // et felt i menyen lagres før menyen lukkes
+  document.querySelectorAll('.menu').forEach(m => { if (m === except) return; if (!m.hidden && m.contains(document.activeElement)) document.activeElement.blur(); m.hidden = true; });
   document.querySelectorAll('[aria-haspopup]').forEach(b => { if (!except || b.parentElement !== except.parentElement) b.setAttribute('aria-expanded', 'false'); });
 }
 function toggleMenu(btn, menu) {
@@ -3069,7 +3366,7 @@ function toggleMenu(btn, menu) {
 }
 $('#docBtn').addEventListener('click', () => toggleMenu($('#docBtn'), $('#docMenu')));
 $('#setBtn').addEventListener('click', () => toggleMenu($('#setBtn'), $('#setMenu')));
-document.addEventListener('pointerdown', e => { if (!(e.target.closest && e.target.closest('.menu-wrap'))) closeMenus(); });
+document.addEventListener('pointerdown', e => { if (!(e.target.closest && e.target.closest('.menu-wrap, .keypad'))) closeMenus(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
 $('#drawList').addEventListener('click', e => {
   const b = e.target.closest('[data-doc]'); if (!b) return;
@@ -3082,9 +3379,9 @@ $('#newDraw').addEventListener('click', () => {
   $('#nameIn').focus(); $('#nameIn').select();
 });
 function openDoc(d) {
-  d.cons = d.cons || []; d.circles = d.circles || []; d.arcs = d.arcs || []; d.strokes = d.strokes || []; d.labelOffs = d.labelOffs || {}; d.pins = d.pins || []; d.notes = d.notes || [];
+  d.cons = d.cons || []; d.circles = d.circles || []; d.arcs = d.arcs || []; d.strokes = d.strokes || []; d.labelOffs = d.labelOffs || {}; d.pins = d.pins || []; d.notes = d.notes || []; d.vars = d.vars || [];
   for (const n of d.notes) if (n.tip) { n.tips = [n.tip]; delete n.tip; }
-  doc = d; undoStack = []; redoStack = []; sel = null; action = null;
+  doc = d; syncExUnit(); undoStack = []; redoStack = []; sel = null; action = null;
   if (pick) endPick();
   syncControls();
   if (d.view) { view = { ...d.view }; requestRender(true); } else fitView();

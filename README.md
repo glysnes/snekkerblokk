@@ -1,6 +1,6 @@
 # Snekkerblokk
 
-Grid paper for iPad and Apple Pencil: draw lines, rectangles, circles and arcs, set dimensions and constraints like a Fusion sketch, and read off lengths, angles and saw settings.
+Grid paper for iPad and Apple Pencil: draw lines, rectangles, circles and arcs, set dimensions and constraints like a Fusion sketch, and read off lengths, angles and saw settings. Dimensions can use named variables and calculations (`width/2 - 5`), and follow when a variable changes.
 
 ## Files
 
