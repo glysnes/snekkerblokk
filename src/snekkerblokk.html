@@ -400,7 +400,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
   <div class="box help-box">
     <div class="row"><strong>How to use Snekkerblokk</strong><button class="ctl" type="button" id="helpClose">Close</button></div>
     <div class="help-scroll">
-        <p class="hint"><b>Pencil mode:</b> the Pencil draws, your finger moves things. It turns on by itself the first time you use Apple Pencil, and can be turned off under Settings. Your finger drags points, dimensions and the handle on arcs in every tool. On empty paper it moves the sheet, and two fingers zoom. A tap selects. Whole lines and circles are moved with <b>Move</b>.</p>
+        <p class="hint"><b>Pencil mode:</b> the Pencil draws, your finger moves things. It turns on by itself the first time you use Apple Pencil, and can be turned off under Settings. Your finger drags points, dimensions and the handle on arcs in every tool. On empty paper it moves the sheet, and two fingers zoom. A tap with your finger does the same as a tap with the Pencil in every tool, and the number pad and keyboard work with both. Whole lines and circles are moved with <b>Move</b>.</p>
         <p class="hint"><b>Shapes:</b> Rectangle, Circle and Arc are drawn by dragging with the Pencil. An arc is dragged from end to end and gets a standard curve. Drag the handle in the middle of the arc with Move to adjust it by eye.</p>
         <p class="hint"><b>Guides:</b> any line, circle or arc can be a guide. Select it and tap <b>Guide</b> in the panel, or press X. Guides are dashed and left out of the parts list. Use them to anchor things, for example the centre of a circle. The Pencil snaps to the middle of a line when you see “mid”.</p>
         <p class="hint"><b>Trim:</b> tap the piece that sticks out, and it is trimmed at the nearest crossing with a line, circle or arc. The line gets new end points and correct dimensions. A circle becomes an arc. You can drag the Pencil across several pieces.</p>
@@ -810,7 +810,7 @@ function varField(t) {
   t.value = (varById(R.dataset.var) || V)[f];
 }
 varsBox.addEventListener('change', e => varField(e.target));
-varsBox.addEventListener('focusout', e => varField(e.target)); // tall fra talltastaturet gir ikke «change» av seg selv
+varsBox.addEventListener('focusout', e => { if (!(e.target === kpInput && padBusy())) varField(e.target); }); // tall fra talltastaturet gir ikke «change» av seg selv
 varsBox.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   if (b.dataset.act === 'addvar') addVar(); else { removeVar(b.closest('[data-var]').dataset.var); renderVars(); }
@@ -1114,8 +1114,10 @@ function incident(pid) {
     } else {
       const a = P(l.a), b = P(l.b), q = projSeg(p, a, b);
       if (q.t > 0.001 && q.t < 0.999 && q.d < 0.3) {
-        out.push({ line: l, ang: Math.atan2(-(a.y - p.y), a.x - p.x), through: true });
-        out.push({ line: l, ang: Math.atan2(-(b.y - p.y), b.x - p.x), through: true });
+        // retningen til selve streken: punktet kan ligge en hårsbredd utenfor, og da blir vinkelen fra punktet til endene feil
+        const t = Math.atan2(-(b.y - a.y), b.x - a.x);
+        out.push({ line: l, ang: t > 0 ? t - Math.PI : t + Math.PI, through: true });
+        out.push({ line: l, ang: t, through: true });
       }
     }
   }
@@ -1172,6 +1174,12 @@ function snapPos(w, opt = {}) {
       const t = Math.abs(rawAng(f, res));
       if (Math.min(t, 180 - t) < 2) res.y = f.y; else if (Math.abs(t - 90) < 2) res.x = f.x;
     }
+  }
+  // havnet det avrundede punktet nesten på en strek, legges det helt på (ellers blir det en liten glipe du ikke ser)
+  for (const l of doc.lines) {
+    if (opt.exclude && (l.a === opt.exclude || l.b === opt.exclude)) continue;
+    const q = projSeg(res, P(l.a), P(l.b));
+    if (q.t > 0.02 && q.t < 0.98 && q.d > 1e-6 && q.d < Math.min(r * 0.7, 0.3)) return { x: q.x, y: q.y, kind: 'line', lid: l.id };
   }
   return res;
 }
@@ -1893,7 +1901,7 @@ edIn.addEventListener('keydown', e => {
   else if (e.key === 'Escape') { e.preventDefault(); closeEditor(false); }
   e.stopPropagation();
 });
-edIn.addEventListener('blur', () => closeEditor(true));
+edIn.addEventListener('blur', () => { if (!keepFocus()) closeEditor(true); });
 
 /* ---------- velg strek nr. 2 for en regel ---------- */
 const PICK_TEXT = {
@@ -2537,12 +2545,36 @@ function multiHTML() {
 /* ---------- talltastatur på skjermen (iPad med penn får ellers håndskrift i stedet for tastatur) ---------- */
 const touchDevice = navigator.maxTouchPoints > 0;
 const keypad = $('#keypad');
-let kpInput = null, kpFresh = false, kpDirty = false;
+let kpInput = null, kpFresh = false, kpDirty = false, padAt = -1e9, padPtr = -1e9;
+// et trykk på tastaturet skal aldri ta fokus fra feltet, hverken med penn eller finger
+const padBusy = () => performance.now() - padAt < 500;
+function keepFocus() { const i = kpInput; if (!i || !padBusy() || !i.isConnected) return false; i.focus(); return document.activeElement === i; }
+// iPad-en fjerner fokus ved fingertrykk utenfor feltet, også når pointerdown er stoppet. Derfor stoppes touchstart også,
+// og kommer det bare touchstart, brukes den som trykk
+function padEvents(pad, press) {
+  pad.addEventListener('pointerdown', e => { padAt = padPtr = performance.now(); e.preventDefault(); press(e.target); });
+  pad.addEventListener('mousedown', e => e.preventDefault());
+  let s0 = null;
+  pad.addEventListener('touchstart', e => {
+    padAt = performance.now(); const t = e.changedTouches[0];
+    s0 = { x: t.clientX, y: t.clientY };
+    if (e.target.closest('.kp-list')) return; // listen skal kunne rulles
+    e.preventDefault(); if (padAt - padPtr > 150) press(e.target);
+  }, { passive: false });
+  pad.addEventListener('touchend', e => {
+    padAt = performance.now(); const t = e.changedTouches[0], b = e.target.closest('.kp-list [data-name]');
+    if (e.cancelable) e.preventDefault();
+    if (b && s0 && Math.hypot(t.clientX - s0.x, t.clientY - s0.y) < 10) chooseVar(b);
+  }, { passive: false });
+}
 // Med penn i bruk viser ikke iPad-en tastaturet sitt, så da får tekstfeltene appens eget
 let lastPress = '';
 const ownKeys = () => touchDevice && (lastPress === 'pen' || !!settings.penMode);
 function prepText(root) { root.querySelectorAll('[data-text]').forEach(i => { if (ownKeys()) i.setAttribute('inputmode', 'none'); else i.removeAttribute('inputmode'); }); }
-document.addEventListener('pointerdown', e => { lastPress = e.pointerType; prepText(document); }, true);
+document.addEventListener('pointerdown', e => {
+  lastPress = e.pointerType; prepText(document);
+  if (!(e.target.closest && e.target.closest('.keypad'))) padAt = -1e9; // trykk utenfor tastaturet: feltet skal få slippe fokus
+}, true);
 function prepNumInputs(root) {
   if (!touchDevice) return;
   root.querySelectorAll('input[inputmode="decimal"], input[data-num]').forEach(i => { i.setAttribute('inputmode', 'none'); i.dataset.num = '1'; });
@@ -2602,38 +2634,39 @@ function typeText(i, key) {
   i.scrollLeft = i.scrollWidth;
 }
 const stopRepeat = () => { clearTimeout(tpRepeat); tpRepeat = null; };
-textpad.addEventListener('pointerdown', e => {
-  e.preventDefault(); stopRepeat();
-  const b = e.target.closest('[data-t]'), i = kpInput; if (!b || !i) return;
+padEvents(textpad, el => {
+  stopRepeat();
+  const b = el.closest('[data-t]'), i = kpInput; if (!b || !i) return;
   const key = b.dataset.t;
-  if (key === 'ok') { i.blur(); closeKeypad(); return; }
+  if (key === 'ok') { padAt = -1e9; i.blur(); closeKeypad(); return; }
   if (key === 'shift') { setShift(!tpShift); return; }
   typeText(i, key);
   if (key === 'back') { const again = () => { if (kpInput !== i) return; typeText(i, key); tpRepeat = setTimeout(again, 70); }; tpRepeat = setTimeout(again, 450); }
 });
-for (const n of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(n, stopRepeat);
+for (const n of ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'blur']) window.addEventListener(n, stopRepeat);
 function closeKeypad() { keypad.hidden = true; textpad.hidden = true; kpInput = null; stopRepeat(); }
 document.addEventListener('focusin', e => {
   const t = e.target; if (!touchDevice || !t.matches) return;
+  if (t === kpInput && (!keypad.hidden || !textpad.hidden)) return; // fikk fokus tilbake: fortsett der du var
   if (t.matches('input[data-num]')) openKeypad(t); else if (t.matches('[data-text]') && ownKeys()) openTextpad(t);
 });
 document.addEventListener('focusout', e => {
-  const t = e.target; if (t !== kpInput) return;
+  const t = e.target; if (t !== kpInput || keepFocus()) return;
   // nettleseren sender ikke «change» for tekst fra appens egne taster, så det gjøres her
   if (kpDirty) { kpDirty = false; t.dispatchEvent(new Event('change', { bubbles: true })); }
   setTimeout(() => { if (kpInput && document.activeElement !== kpInput) closeKeypad(); }, 0);
 });
-$('#kpPick').addEventListener('click', () => showVarList($('#kpList').hidden));
 // velges ved klikk, ikke ved berøring, så listen kan rulles
-$('#kpList').addEventListener('click', e => {
-  const b = e.target.closest('[data-name]'); if (!b || b.disabled || !kpInput) return;
+function chooseVar(b) {
+  if (b.disabled || !kpInput || $('#kpList').hidden) return;
   showVarList(false); pressKey(kpInput, 'var', b.dataset.name);
-});
-keypad.addEventListener('pointerdown', e => {
-  e.preventDefault(); // feltet beholder fokus
-  const b = e.target.closest('[data-k]'), i = kpInput; if (!b || !i) return;
+}
+$('#kpList').addEventListener('click', e => { const b = e.target.closest('[data-name]'); if (b) chooseVar(b); });
+padEvents(keypad, el => {
+  if (el.closest('#kpPick')) { showVarList($('#kpList').hidden); return; }
+  const b = el.closest('[data-k]'), i = kpInput; if (!b || !i) return;
   const key = b.dataset.k;
-  if (key === 'ok') { i.blur(); closeKeypad(); return; }
+  if (key === 'ok') { padAt = -1e9; i.blur(); closeKeypad(); return; }
   pressKey(i, key);
 });
 function pressKey(i, key, name) {
@@ -2801,6 +2834,11 @@ canvas.addEventListener('pointermove', e => {
     return;
   }
   const w = toW(sp.x, sp.y);
+  // et trykk med litt skjelving er ikke et drag: ingenting flyttes før du har dratt et stykke
+  if (action.type.startsWith('drag') && !action.go) {
+    if (Math.hypot(sp.x - action.s0.x, sp.y - action.s0.y) < (e.pointerType === 'mouse' ? 3 : 8)) return;
+    action.go = true;
+  }
   switch (action.type) {
     case 'pan': {
       const dx = sp.x - action.s0.x, dy = sp.y - action.s0.y;
@@ -2891,7 +2929,7 @@ function endPointer(e) {
   if (touches.has(e.pointerId)) {
     touches.delete(e.pointerId);
     if (gesture) {
-      if (gesture.mode === 'pan' && gesture.tap && performance.now() - gesture.t0 < 400 && e.type === 'pointerup') tapSelect(sp);
+      if (gesture.mode === 'pan' && gesture.tap && performance.now() - gesture.t0 < 700 && e.type === 'pointerup') tapSelect(sp);
       if (touches.size === 1) { const [id] = touches.keys(); startGesture({ pointerId: id }); gesture.tap = false; }
       else if (touches.size === 0) { gesture = null; scheduleSave(); }
       return;
@@ -2900,6 +2938,8 @@ function endPointer(e) {
   if (!action || action.pointerId !== e.pointerId) return;
   const a = action; action = null;
   if (e.type === 'pointercancel') { if (a.before) { restore(a.before); cleanup(); } requestRender(true); return; }
+  // finger på et punkt eller et mål uten å dra: verktøyet du har valgt bestemmer, som med pennen
+  if (a.moveMode && !a.go && !a.moved && TAP_TOOLS.includes(settings.tool) && a.type !== 'labelDrag') { sel = null; tapSelect(sp); return; }
   switch (a.type) {
     case 'pick': handlePick(sp); break;
     case 'pan': if (!a.moved) { sel = null; multi = []; requestRender(true); } scheduleSave(); break;
@@ -2992,8 +3032,14 @@ canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !action) { hover = null; trimHover = null; requestRender(); } });
 
+const TAP_TOOLS = ['measure', 'select', 'trim', 'erase'];
 function tapSelect(sp) {
   if (pick) { handlePick(sp); return; }
+  if (settings.tool === 'trim' || settings.tool === 'erase') {
+    const before = snapshot();
+    if (settings.tool === 'trim') trimAt(sp); else eraseAt(sp);
+    cleanup(); validateSel(); commit(before); requestRender(true); return;
+  }
   if (settings.tool === 'measure') { measureAt(sp); return; }
   if (settings.tool === 'select') { const h = hitAny(sp.x, sp.y); if (h) toggleMulti(h); else multi = []; sel = null; requestRender(true); return; }
   const nh = hitNote(sp.x, sp.y);
@@ -3001,7 +3047,12 @@ function tapSelect(sp) {
   const lab = hitLabel(sp.x, sp.y);
   if (lab) { openEditor(lab); setPanel(true); return; }
   multi = [];
-  sel = hitTest(sp.x, sp.y); if (sel) setPanel(true); requestRender(true);
+  sel = hitTest(sp.x, sp.y);
+  if (!sel && settings.tool === 'text') {
+    const w = toW(sp.x, sp.y), before = snapshot(), n = { id: uid(), x: w.x, y: w.y, text: 'Text' };
+    doc.notes.push(n); commit(before); selectNote(n, true); return;
+  }
+  if (sel) setPanel(true); requestRender(true);
 }
 function eraseAt(sp) {
   const r = hitR(), w = toW(sp.x, sp.y), rw = r / k();
@@ -3944,7 +3995,9 @@ takeHash();
 { const sp = $('#splash'); sp.addEventListener('pointerdown', () => sp.remove()); sp.addEventListener('animationend', e => { if (e.animationName === 'splashOut') sp.remove(); }); }
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
 new MutationObserver(readColors).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-window.addEventListener('resize', () => { closeEditor(false); requestRender(); });
+// iPad-en melder også om ny størrelse når tastaturlinja kommer og går; da skal feltet stå
+let lastW = innerWidth;
+window.addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; closeEditor(false); } requestRender(); });
 if (document.fonts) document.fonts.ready.then(() => requestRender());
 })();
 </script>
