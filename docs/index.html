@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "4a2937d", "label": "31.12.2026 10:40"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "f9137c6", "label": "31.12.2026 12:51"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1365,7 +1365,8 @@ function render(target = ctx, W0, H0, opts = {}) {
   drawRunDims(g);
   drawNotes(g, opts);
   if (action && action.type === 'noteNew') drawNotePreview(g);
-  for (const c of doc.cons) if ((c.type === 'pdist' || c.type === 'ppdist') && labelVisible('d:' + c.id)) drawDim(g, c);
+  const held = !opts.export && settings.tool === 'measure' && measure2 ? distLock(measureDistance()) : null; // vises av målebåndet akkurat nå
+  for (const c of doc.cons) if ((c.type === 'pdist' || c.type === 'ppdist') && c !== held && labelVisible('d:' + c.id)) drawDim(g, c);
   for (const p of doc.pins) if (p.type === 'dist') { if (labelVisible('m:' + p.id) && !(settings.tool === 'measure' && !opts.export && p === distPin(measure, measure2))) drawDistPin(g, p); }
     else if (vis(p.type, p.id) && !(settings.tool === 'measure' && measure && p.type === measure.type && p.id === measure.id && !opts.export)) drawMeasure(g, p, false);
   if (settings.tool === 'measure' && !opts.export) { if (measure2) drawMeasureDistance(g); else if (measure && measure.type === 'point') glowEnt(g, measure); else drawMeasure(g); }
@@ -1584,8 +1585,21 @@ function placeLabels(g, queue, W, H) {
 let printing = false;
 const fxText = (o, txt) => !o || !o.ex || printing ? txt : (o.ex.length <= 14 ? o.ex : 'ƒ') + ' = ' + txt;
 const fxCol = (o, col) => o && o.ex && !printing ? C.var : col;
+// endene av et låst avstandsmål. Mellom to parallelle streker settes det der strekene ligger overfor hverandre
+// (samme sted som målebåndet viser det), ikke i hjørnet der låsen er festet
+function dimFrom(c) {
+  if (c.type !== 'pdist') return P(c.p);
+  for (const x of doc.cons) {
+    if (x.type !== 'par' || (x.l !== c.l && x.l2 !== c.l)) continue;
+    const o = lineById(x.l === c.l ? x.l2 : x.l), l = lineById(c.l);
+    if (!o || !l || (o.a !== c.p && o.b !== c.p)) continue;
+    const p = betweenPoint(o, l), t = projSeg(p, P(l.a), P(l.b)).t;
+    if (t >= 0 && t <= 1) return p;
+  }
+  return P(c.p);
+}
 function drawDim(g, c) {
-  const p = P(c.p);
+  const p = dimFrom(c);
   let q;
   if (c.type === 'pdist') { const l = lineById(c.l), a = P(l.a), b = P(l.b), pr = projSeg(p, a, b), t = pr.t; q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
     if (t < 0 || t > 1) { const e = toS(t < 0 ? a : b), qs = toS(q); g.setLineDash([2, 4]); g.strokeStyle = C['ink-soft']; g.lineWidth = 1; line(g, e, qs); g.setLineDash([]); } }
@@ -1825,7 +1839,7 @@ function labelAnchor(key) {
   if (t === 'a') { const A = arcById(id); return A ? arcGeom(A).mid : null; }
   if (t === 'd') {
     const c = doc.cons.find(c => c.id === id); if (!c) return null;
-    const p = P(c.p);
+    const p = dimFrom(c);
     let q;
     if (c.type === 'pdist') { const l = lineById(c.l), a = P(l.a), b = P(l.b), t2 = projSeg(p, a, b).t; q = { x: a.x + (b.x - a.x) * t2, y: a.y + (b.y - a.y) * t2 }; }
     else q = P(c.p2);
@@ -2189,9 +2203,13 @@ function drawMeasure(g, m = measure, active = true) {
     }
     g.strokeStyle = angCol;
     for (const A of M.angles) {
-      const c = toS(A), rays = [A.du, A.dw, A.du + Math.PI, A.dw + Math.PI].map(norm2pi).sort((p, q) => p - q);
-      for (let i = 0; i < 2; i++) {
-        const s0 = rays[i], s1 = rays[i + 1], mid = (s0 + s1) / 2;
+      const c = toS(A);
+      // bare vinkler mellom deler av strekene som finnes: der en strek slutter i krysset, er det ingenting på den andre siden
+      const ends = (l, dir) => [[l.b, dir], [l.a, dir + Math.PI]].map(([p, t]) => ({ t: norm2pi(t), on: Math.hypot(P(p).x - A.x, P(p).y - A.y) > 0.1 }));
+      const rays = [...ends(M.l, A.du), ...ends(A.other, A.dw)].sort((p, q) => p.t - q.t);
+      const secs = rays.map((r, i) => { const q = rays[(i + 1) % 4]; return { s0: r.t, s1: i === 3 ? q.t + 2 * Math.PI : q.t, on: r.on && q.on }; }).filter(s => s.on).slice(0, 2);
+      for (let i = 0; i < secs.length; i++) {
+        const { s0, s1 } = secs[i], mid = (s0 + s1) / 2;
         g.beginPath(); g.arc(c.x, c.y, i ? 30 : 24, -s0, -s1, true); g.stroke();
         drawParts(g, c.x + Math.cos(mid) * 50, c.y - Math.sin(mid) * 50, 0, [{ text: fmtAng((s1 - s0) * DEG), color: angCol, filled: active }]);
       }
@@ -2299,8 +2317,17 @@ function drawMeasureDistance(g) {
   const D = measureDistance(); if (!D || !D.from) return;
   drawDistLine(g, D, C.select, [{ text: fmtLen(D.d), color: C.select, filled: true }]);
 }
+// låsen som alt holder denne avstanden, uansett hvilken av de to tingene som ble trykket på først
+function distLock(D) {
+  const k0 = D && D.lock; if (!k0) return null;
+  if (D.par) {
+    const [l1, l2] = D.par.map(lineById), at = (p, l) => l.a === p || l.b === p;
+    return doc.cons.find(x => x.type === 'pdist' && ((x.l === l2.id && at(x.p, l1)) || (x.l === l1.id && at(x.p, l2)))) || null;
+  }
+  return doc.cons.find(x => x.type === k0.type && (k0.type === 'pdist' ? x.p === k0.p && x.l === k0.l : (x.p === k0.p && x.p2 === k0.p2) || (x.p === k0.p2 && x.p2 === k0.p))) || null;
+}
 function drawDistPin(g, p) {
-  const D = measureDistance(p.a, p.b); if (!D || !D.from) return;
+  const D = measureDistance(p.a, p.b); if (!D || !D.from || distLock(D)) return; // et låst mål står der allerede
   drawDistLine(g, D, C.measure, [{ text: fmtLen(D.d), color: C.measure, outline: true, hit: { kind: 'pin', pin: p.id } }], 'm:' + p.id);
 }
 // trykk på et mål som står på tegningen: vis det igjen med målebåndet, der det også kan tas bort
@@ -2330,6 +2357,12 @@ function distanceHTML() {
   if (D.notParallel) return `<div class="sel-head"><span class="tag">↔</span><span class="title">Distance</span></div>
     <p class="hint">${esc(D.names[0])} and ${esc(D.names[1])} are not parallel, so the distance between them varies. They meet at <b>${fmtAng(D.angle)}</b>.</p>
     <p class="hint">Tap empty paper to start over.</p>`;
+  const held = distLock(D);
+  if (held) return `<div class="sel-head"><span class="tag">↔</span><span class="title">Distance locked</span></div>
+    <dl class="facts">${D.rows.map(([t, v]) => `<dt>${esc(t)}</dt><dd>${v < -0.05 ? 'overlaps ' + fmtLen(-v) : fmtLen(v)}</dd>`).join('')}</dl>
+    ${rulesList([held])}
+    <p class="hint">Change the number here, or tap × to unlock. A locked distance always shows on the drawing and on prints.</p>
+    <p class="hint">Tap empty paper to start over.</p>`;
   const rows = D.rows.map(([t, v]) => `<dt>${esc(t)}</dt><dd>${v < -0.05 ? 'overlaps ' + fmtLen(-v) : fmtLen(v)}</dd>`).join('');
   return `<div class="sel-head"><span class="tag">↔</span><span class="title">Distance</span></div>
     <dl class="facts">${rows}</dl>
@@ -2341,8 +2374,7 @@ function distanceHTML() {
 function lockMeasuredDistance() {
   const D = measureDistance(); if (!D || !D.lock) return;
   const c = D.lock;
-  const exists = doc.cons.some(x => x.type === c.type && (c.type === 'pdist' ? x.p === c.p && x.l === c.l : (x.p === c.p && x.p2 === c.p2) || (x.p === c.p2 && x.p2 === c.p)));
-  if (exists) { toast('That distance is already locked.'); return; }
+  if (distLock(D)) { toast('That distance is already locked.'); return; }
   const before = snapshot();
   if (D.par && !doc.cons.some(x => x.type === 'par' && [x.l, x.l2].includes(D.par[0]) && [x.l, x.l2].includes(D.par[1]))) doc.cons.push({ id: uid(), type: 'par', l: D.par[0], l2: D.par[1] });
   doc.cons.push({ ...c, id: uid() });
@@ -3440,10 +3472,10 @@ panel.addEventListener('click', e => {
     mclear: () => { multi = []; requestRender(true); }, fliph: () => flipSelection(true), flipv: () => flipSelection(false),
     mirror: () => { pick = { type: 'mirror' }; $('#pickText').textContent = PICK_TEXT.mirror(); $('#pickbar').hidden = false; requestRender(); } };
   if (b0 && MA[b0.dataset.act]) { e.preventDefault(); MA[b0.dataset.act](); requestRender(true); return; }
+  if (b0 && b0.dataset.delCon) { e.preventDefault(); removeCon(b0.dataset.delCon); requestRender(true); return; } // også fra målebåndet, der ingenting er valgt
   const b = b0; if (!b || !sel) return;
   e.preventDefault();
   if (b.dataset.act === 'del') deleteSel();
-  else if (b.dataset.delCon) removeCon(b.dataset.delCon);
   else if (b.dataset.lockRad) {
     const A = arcById(sel.id), c = doc.cons.find(c => c.type === 'rad' && c.arc === A.id);
     if (c) removeCon(c.id); else addConstraint({ type: 'rad', arc: A.id, v: arcGeom(A).r });
