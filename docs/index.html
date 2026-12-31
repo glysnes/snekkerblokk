@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "54c247a", "label": "31.12.2026 10:14"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "4a2937d", "label": "31.12.2026 10:40"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -420,9 +420,9 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
     <div class="help-scroll">
         <p class="hint"><b>Pencil mode:</b> the Pencil draws, your finger moves things. It turns on by itself the first time you use Apple Pencil, and can be turned off under Settings. Your finger drags points, dimensions and the handle on arcs in every tool. On empty paper it moves the sheet, and two fingers zoom. A tap with your finger does the same as a tap with the Pencil in every tool, and the number pad and keyboard work with both. Whole lines and circles are moved with <b>Move</b>.</p>
         <p class="hint"><b>Shapes:</b> Rectangle, Circle and Arc are drawn by dragging with the Pencil. An arc is dragged from end to end and gets a standard curve. Drag the handle in the middle of the arc with Move to adjust it by eye.</p>
-        <p class="hint"><b>Guides:</b> any line, circle or arc can be a guide. Select it and tap <b>Guide</b> in the panel, or press X. Guides are dashed and left out of the parts list. Use them to anchor things, for example the centre of a circle. The Pencil snaps to the middle of a line when you see “mid”.</p>
+        <p class="hint"><b>Guides:</b> any line, circle or arc can be a guide. Select it and tap <b>Guide</b> in the panel, or press X. Guides are dashed and left out of the parts list. Tap <b>Show length</b> to keep the length of a guide line visible. Use them to anchor things, for example the centre of a circle. The Pencil snaps to the middle of a line when you see “mid”.</p>
         <p class="hint"><b>Trim:</b> tap the piece that sticks out, and it is trimmed at the nearest crossing with a line, circle or arc. The line gets new end points and correct dimensions. A circle becomes an arc. You can drag the Pencil across several pieces.</p>
-        <p class="hint"><b>Tape:</b> tap a line to see how long each piece is between crossings, and the angles where it crosses other lines. Tap a second object (point, line or circle) to measure the distance between them, and lock it as a constraint if you like. In the panel you can pin the dimensions to the drawing, so they stay and are printed, or split the line at the crossings.</p>
+        <p class="hint"><b>Tape:</b> tap a line to see how long each piece is between crossings, and the angles where it crosses other lines. Tap a second object (point, line or circle) to measure the distance between them, and tap <b>Keep on the drawing</b> to leave the dimension there, or lock it as a constraint. Tap a kept dimension to remove it. In the panel you can pin the dimensions to the drawing, so they stay and are printed, or split the line at the crossings.</p>
         <p class="hint"><b>Text:</b> with Text, tap where you want the text, or drag from the thing you describe to where the text should sit to get an arrow. Write in the box in the panel. One text can have several arrows: drag from another thing and let go on the text, or tap <b>Add arrow</b>. Drag the text to move it, and the round handle at an arrow tip to point somewhere else. The Eraser removes it.</p>
         <p class="hint"><b>Select:</b> drag a box around objects, or tap them to add or remove. In the panel you can copy, paste, duplicate, delete, mirror across a line or flip. With Move you drag the whole selection. Keyboard: ⌘C, ⌘V, ⌘D, Delete.</p>
         <p class="hint"><b>Dimension in the way?</b> Drag the dimension or angle wherever you want it, with Pencil or finger. Drag it back and it returns to its place. A short tap lets you type a new value.</p>
@@ -1241,7 +1241,7 @@ function cleanup() {
   doc.lines = doc.lines.filter(l => { const key = [l.a, l.b].sort().join('|'); if (seen.has(key)) return false; seen.add(key); return true; });
   doc.circles = doc.circles.filter(c => P(c.c) && c.r > 0);
   doc.arcs = doc.arcs.filter(A => P(A.a) && P(A.b) && P(A.c) && A.a !== A.b && A.c !== A.a && A.c !== A.b);
-  doc.pins = (doc.pins || []).filter(p => ({ line: lineById, arc: arcById, circle: circById })[p.type](p.id));
+  doc.pins = (doc.pins || []).filter(p => p.type === 'dist' ? entGeom(p.a) && entGeom(p.b) && !sameEnt(p.a, p.b) : ({ line: lineById, arc: arcById, circle: circById })[p.type](p.id));
   const used = new Set(); doc.lines.forEach(l => { used.add(l.a); used.add(l.b); });
   doc.circles.forEach(c => used.add(c.c)); doc.arcs.forEach(A => { used.add(A.a); used.add(A.b); used.add(A.c); });
   for (const id in doc.points) if (!used.has(id)) delete doc.points[id];
@@ -1263,6 +1263,7 @@ function mergePoint(from, to) {
   doc.lines.forEach(l => { if (l.a === from) l.a = to; if (l.b === from) l.b = to; });
   doc.cons.forEach(c => { if (c.p === from) c.p = to; if (c.p2 === from) c.p2 = to; });
   doc.circles.forEach(c => { if (c.c === from) c.c = to; });
+  for (const p of doc.pins) if (p.type === 'dist') for (const m of [p.a, p.b]) if (m.type === 'point' && m.id === from) m.id = to;
   doc.arcs.forEach(A => { for (const k2 of ['a', 'b', 'c']) if (A[k2] === from) A[k2] = to; });
   delete doc.points[from];
   cleanup();
@@ -1365,7 +1366,8 @@ function render(target = ctx, W0, H0, opts = {}) {
   drawNotes(g, opts);
   if (action && action.type === 'noteNew') drawNotePreview(g);
   for (const c of doc.cons) if ((c.type === 'pdist' || c.type === 'ppdist') && labelVisible('d:' + c.id)) drawDim(g, c);
-  for (const p of doc.pins) if (vis(p.type, p.id) && !(settings.tool === 'measure' && measure && p.type === measure.type && p.id === measure.id && !opts.export)) drawMeasure(g, p, false);
+  for (const p of doc.pins) if (p.type === 'dist') { if (labelVisible('m:' + p.id) && !(settings.tool === 'measure' && !opts.export && p === distPin(measure, measure2))) drawDistPin(g, p); }
+    else if (vis(p.type, p.id) && !(settings.tool === 'measure' && measure && p.type === measure.type && p.id === measure.id && !opts.export)) drawMeasure(g, p, false);
   if (settings.tool === 'measure' && !opts.export) { if (measure2) drawMeasureDistance(g); else if (measure && measure.type === 'point') glowEnt(g, measure); else drawMeasure(g); }
   if (action && action.type === 'marquee') {
     const a = toS(action.w0), b = toS(action.w1);
@@ -1526,7 +1528,7 @@ function placeLabels(g, queue, W, H) {
   }
   for (const id in doc.points) if (visPt(id)) { const s0 = toS(P(id)); placed.push({ x0: s0.x - 4, x1: s0.x + 4, y0: s0.y - 4, y1: s0.y + 4 }); }
   const prio = L => { const h = L.parts.find(p => p.hit); const kind = h && h.hit.kind;
-    return L.fixed ? 0 : kind === 'len' || kind === 'dia' || kind === 'rad' || kind === 'dim' ? 1 : kind === 'joint' || kind === 'ang' ? 3 : 2; };
+    return L.fixed ? 0 : kind === 'len' || kind === 'dia' || kind === 'rad' || kind === 'dim' || kind === 'pin' ? 1 : kind === 'joint' || kind === 'ang' ? 3 : 2; };
   const items = queue.map(L => {
     const off = L.key && doc.labelOffs[L.key];
     return { ...L, fixed: !!off || (L.key || '').startsWith('run:'), x: L.cx + (off ? off.x * k() : 0), y: L.cy + (off ? off.y * k() : 0), ...labelSize(g, L.parts) };
@@ -1613,8 +1615,8 @@ function drawLineLabel(g, l) {
   const t = acuteAng(l);
   const lenLocked = conOf('len', c => c.l === l.id);
   const angLocked = conOf('ang', c => c.l === l.id);
-  // hjelpelinjer viser bare mål du har låst, som i Fusion
-  if (l.aux && !on && !lenLocked && !angLocked) return;
+  // hjelpelinjer viser bare mål du har låst, som i Fusion, eller har bedt om å få se
+  if (l.aux && !on && !lenLocked && !angLocked && !l.show) return;
   const col = on ? C.select : C.measure;
   const parts = [{ text: l.name, color: C['ink-soft'] }, { text: fxText(lenLocked, fmtLen(lenOf(l))), color: on ? col : fxCol(lenLocked, col), filled: !!lenLocked, outline: on, hit: { kind: 'len', line: l.id } }];
   if (!isAxis(t) || angLocked) parts.push({ text: fxText(angLocked, fmtAng(t)), color: on ? col : fxCol(angLocked, col), filled: !!angLocked, outline: on, hit: { kind: 'ang', line: l.id } });
@@ -1817,6 +1819,7 @@ function bounds() {
 function labelAnchor(key) {
   const [t, id] = key.split(':');
   if (t === 'l') { const l = lineById(id); if (!l) return null; const a = P(l.a), b = P(l.b), u = labelT(l); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; }
+  if (t === 'm') { const p = doc.pins.find(p => p.type === 'dist' && p.id === id), D = p && measureDistance(p.a, p.b); return D && D.from ? { x: (D.from.x + D.to.x) / 2, y: (D.from.y + D.to.y) / 2 } : null; }
   if (t === 'j') return P(id) || null;
   if (t === 'c') { const c = circById(id); if (!c) return null; const ce = P(c.c); return { x: ce.x, y: ce.y - c.r }; }
   if (t === 'a') { const A = arcById(id); return A ? arcGeom(A).mid : null; }
@@ -1835,6 +1838,7 @@ function labelVisible(key) {
   if (t === 'l') return vis('line', id);
   if (t === 'c') return vis('circle', id);
   if (t === 'a') return vis('arc', id);
+  if (t === 'm') { const p = doc.pins.find(p => p.type === 'dist' && p.id === id); return !!p && [p.a, p.b].every(m => m.type === 'point' ? visPt(m.id) : vis(m.type, m.id)); }
   if (t === 'j') return visPt(id) && vis('line', l1) && vis('line', l2);
   if (t === 'd') { const c = doc.cons.find(x => x.id === id); return !!c && visPt(c.p) && (c.type === 'pdist' ? vis('line', c.l) : visPt(c.p2)); }
   return true;
@@ -1877,6 +1881,7 @@ function fitView() {
 const editor = $('#editor'), edIn = $('#edIn');
 function openEditor(h) {
   const hit = h.hit;
+  if (hit.kind === 'pin') { showPin(hit.pin); return; }
   let value, unit, src = null;
   if (hit.kind === 'len') { const l = lineById(hit.line); value = inputLen(lenOf(l)); src = conOf('len', c => c.l === l.id); unit = unitName(); sel = { type: 'line', id: l.id }; }
   else if (hit.kind === 'ang') { const l = lineById(hit.line); value = inputAng(acuteAng(l)); src = conOf('ang', c => c.l === l.id); unit = '°'; sel = { type: 'line', id: l.id }; }
@@ -2232,6 +2237,8 @@ function measureHTML() {
 }
 // første trykk: én ting (biter og vinkler); andre trykk på noe annet: avstanden mellom dem
 function measureAt(sp) {
+  const lab = hitLabel(sp.x, sp.y);
+  if (lab && lab.hit.kind === 'pin') { showPin(lab.hit.pin); return; }
   const h = hitTest(sp.x, sp.y);
   const same = (x, y) => x && y && x.type === y.type && x.id === y.id;
   if (!h) { measure = null; measure2 = null; }
@@ -2250,9 +2257,17 @@ function entGeom(m) {
   if (m.type === 'arc') { const A = arcById(m.id); return A ? { kind: 'circ', p: P(A.c), pid: A.c, r: arcGeom(A).r, name: A.name } : null; }
   return null;
 }
+const sameEnt = (x, y) => !!x && !!y && x.type === y.type && x.id === y.id;
+const distPin = (a, b) => a && b && doc.pins.find(p => p.type === 'dist' && ((sameEnt(p.a, a) && sameEnt(p.b, b)) || (sameEnt(p.a, b) && sameEnt(p.b, a))));
+// målet mellom to parallelle streker settes et stykke inn der de ligger overfor hverandre, så det går fri av hjørnene
+function betweenPoint(A, B) {
+  const a = P(A.a), b = P(A.b), t0 = projSeg(P(B.a), a, b).t, t1 = projSeg(P(B.b), a, b).t;
+  const lo = Math.max(0, Math.min(t0, t1)), hi = Math.min(1, Math.max(t0, t1)), t = hi > lo ? lo + (hi - lo) * 0.25 : 0;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
 function footOn(l, p) { const a = P(l.a), b = P(l.b), t = projSeg(p, a, b).t; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; }
-function measureDistance() {
-  let A = entGeom(measure), B = entGeom(measure2);
+function measureDistance(m1 = measure, m2 = measure2) {
+  let A = entGeom(m1), B = entGeom(m2);
   if (!A || !B) return null;
   if (A.kind === 'line' && B.kind !== 'line') [A, B] = [B, A];
   if (B.kind === 'line' && A.kind !== 'line') {
@@ -2264,7 +2279,8 @@ function measureDistance() {
     const d1 = vec(A.l), d2 = vec(B.l), cr = (d1.x * d2.y - d1.y * d2.x) / ((Math.hypot(d1.x, d1.y) * Math.hypot(d2.x, d2.y)) || 1);
     if (Math.abs(cr) > 1e-4) return { notParallel: true, angle: Math.asin(Math.min(1, Math.abs(cr))) * DEG, names: [A.name, B.name] };
     const pa = P(A.l.a), sd = sdist(pa, B.l);
-    return { from: pa, to: footOn(B.l, pa), d: Math.abs(sd), rows: [[`Between ${A.name} and ${B.name}`, Math.abs(sd)]],
+    const from = betweenPoint(A.l, B.l);
+    return { from, to: footOn(B.l, from), d: Math.abs(sd), rows: [[`Between ${A.name} and ${B.name}`, Math.abs(sd)]],
       lock: { type: 'pdist', p: A.l.a, l: B.l.id, v: Math.abs(sd), side: Math.sign(sd) || 1 }, par: [A.l.id, B.l.id] };
   }
   const d = Math.hypot(B.p.x - A.p.x, B.p.y - A.p.y), rows = [[A.r || B.r ? 'Centre to centre' : 'Point to point', d]];
@@ -2281,12 +2297,31 @@ function glowEnt(g, m) {
 function drawMeasureDistance(g) {
   glowEnt(g, measure); glowEnt(g, measure2);
   const D = measureDistance(); if (!D || !D.from) return;
-  const a = toS(D.from), b = toS(D.to);
-  g.save(); g.setLineDash([6, 4]); g.strokeStyle = C.select; g.lineWidth = 1.6; line(g, a, b); g.setLineDash([]);
+  drawDistLine(g, D, C.select, [{ text: fmtLen(D.d), color: C.select, filled: true }]);
+}
+function drawDistPin(g, p) {
+  const D = measureDistance(p.a, p.b); if (!D || !D.from) return;
+  drawDistLine(g, D, C.measure, [{ text: fmtLen(D.d), color: C.measure, outline: true, hit: { kind: 'pin', pin: p.id } }], 'm:' + p.id);
+}
+// trykk på et mål som står på tegningen: vis det igjen med målebåndet, der det også kan tas bort
+function showPin(id) {
+  const p = doc.pins.find(p => p.id === id && p.type === 'dist'); if (!p) return;
+  setTool('measure'); sel = null; measure = { ...p.a }; measure2 = { ...p.b }; requestRender(true);
+}
+function togglePinDist() {
+  if (!measure || !measure2) return;
+  const before = snapshot(), p = distPin(measure, measure2);
+  if (p) { doc.pins = doc.pins.filter(o => o !== p); delete doc.labelOffs['m:' + p.id]; }
+  else doc.pins.push({ type: 'dist', id: uid(), a: { ...measure }, b: { ...measure2 } });
+  commit(before);
+}
+function drawDistLine(g, D, col, parts, key) {
+  const a = toS(D.from), b = toS(D.to), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  g.save(); g.setLineDash([6, 4]); g.strokeStyle = col; g.lineWidth = key ? 1.2 : 1.6; line(g, a, b); g.setLineDash([]);
   const ang = Math.atan2(b.y - a.y, b.x - a.x), ux = Math.cos(ang), uy = Math.sin(ang);
   g.beginPath(); for (const e of [a, b]) { g.moveTo(e.x - uy * 6, e.y + ux * 6); g.lineTo(e.x + uy * 6, e.y - ux * 6); } g.stroke();
   let rot = ang; if (rot > Math.PI / 2) rot -= Math.PI; if (rot <= -Math.PI / 2) rot += Math.PI;
-  drawParts(g, (a.x + b.x) / 2, (a.y + b.y) / 2, rot, [{ text: fmtLen(D.d), color: C.select, filled: true }]);
+  drawParts(g, m.x, m.y, rot, parts, key, key && m);
   g.restore();
 }
 function distanceHTML() {
@@ -2298,8 +2333,9 @@ function distanceHTML() {
   const rows = D.rows.map(([t, v]) => `<dt>${esc(t)}</dt><dd>${v < -0.05 ? 'overlaps ' + fmtLen(-v) : fmtLen(v)}</dd>`).join('');
   return `<div class="sel-head"><span class="tag">↔</span><span class="title">Distance</span></div>
     <dl class="facts">${rows}</dl>
-    ${D.lock ? `<div class="rules"><button type="button" class="rule" data-act="lockdist">Lock this distance</button></div>
-    <p class="hint">Locking adds a distance constraint${D.par ? ' and keeps the lines parallel' : ''}. Tap its dimension later to change it.</p>` : ''}
+    <div class="rules"><button type="button" class="rule" data-act="pindist" aria-pressed="${!!distPin(measure, measure2)}"><b>↔</b>${distPin(measure, measure2) ? 'Shown on the drawing' : 'Keep on the drawing'}</button>${D.lock ? '<button type="button" class="rule" data-act="lockdist">Lock this distance</button>' : ''}</div>
+    <p class="hint">Keep shows the dimension on the drawing and on prints, and it follows when the drawing changes.</p>
+    ${D.lock ? `<p class="hint">Locking adds a distance constraint${D.par ? ' and keeps the lines parallel' : ''}. Tap its dimension later to change it.</p>` : ''}
     <p class="hint">Tap empty paper to start over, or tap the first object again to measure it alone.</p>`;
 }
 function lockMeasuredDistance() {
@@ -3073,6 +3109,8 @@ function tapSelect(sp) {
   if (sel) setPanel(true); requestRender(true);
 }
 function eraseAt(sp) {
+  const lab = hitLabel(sp.x, sp.y);
+  if (lab && lab.hit.kind === 'pin') { doc.pins = doc.pins.filter(p => p.id !== lab.hit.pin); delete doc.labelOffs['m:' + lab.hit.pin]; labelHits = labelHits.filter(h => h !== lab); requestRender(true); return; }
   const r = hitR(), w = toW(sp.x, sp.y), rw = r / k();
   const n0 = doc.lines.length + doc.strokes.length;
   doc.lines = doc.lines.filter(l => projSeg(sp, toS(P(l.a)), toS(P(l.b))).d > r * 0.8);
@@ -3205,7 +3243,7 @@ function selHTML() {
       <h4>Constraints</h4>
       <div class="rules">
         ${ruleBtn('h', 'Horizontal', has('h'))}${ruleBtn('v', 'Vertical', has('v'))}
-        ${ruleBtn('aux', 'Guide line', !!l.aux, '┄')}${ruleBtn('par', 'Parallel to …', false, '∥')}${ruleBtn('perp', 'Perpendicular to …', false, '⊥')}${ruleBtn('eq', 'Same length as …', false, '=')}
+        ${ruleBtn('aux', 'Guide line', !!l.aux, '┄')}${l.aux ? ruleBtn('show', 'Show length', !!l.show || has('len'), '↔') : ''}${ruleBtn('par', 'Parallel to …', false, '∥')}${ruleBtn('perp', 'Perpendicular to …', false, '⊥')}${ruleBtn('eq', 'Same length as …', false, '=')}
       </div>
       ${rulesList(lineCons(l.id), l.id)}
       ${joints ? `<h4>Joints</h4><ul class="joints">${joints}</ul>` : ''}`;
@@ -3398,7 +3436,7 @@ panel.addEventListener('click', e => {
   const b0 = e.target.closest('button');
   if (b0 && b0.dataset.act === 'pin') { togglePin(); return; }
   if (b0 && b0.dataset.act === 'split') { splitMeasured(); return; }
-  const MA = { qtyminus: () => stepQty(-1), qtyplus: () => stepQty(1), noteadd: addNoteArrow, noterem: removeNoteArrow, guide: toggleGuide, lockdist: lockMeasuredDistance, copy: copySelection, paste: pasteClipboard, dup: duplicateSelection, mdel: deleteMulti, selall: selectAll,
+  const MA = { qtyminus: () => stepQty(-1), qtyplus: () => stepQty(1), noteadd: addNoteArrow, noterem: removeNoteArrow, guide: toggleGuide, lockdist: lockMeasuredDistance, pindist: togglePinDist, copy: copySelection, paste: pasteClipboard, dup: duplicateSelection, mdel: deleteMulti, selall: selectAll,
     mclear: () => { multi = []; requestRender(true); }, fliph: () => flipSelection(true), flipv: () => flipSelection(false),
     mirror: () => { pick = { type: 'mirror' }; $('#pickText').textContent = PICK_TEXT.mirror(); $('#pickbar').hidden = false; requestRender(); } };
   if (b0 && MA[b0.dataset.act]) { e.preventDefault(); MA[b0.dataset.act](); requestRender(true); return; }
@@ -3457,6 +3495,10 @@ function ruleClick(rule) {
   if (sel.type === 'line') {
     const l = lineById(sel.id);
     if (rule === 'aux') { toggleAux(l); return; }
+    if (rule === 'show') {
+      if (conOf('len', c => c.l === l.id)) { toast('The length is locked, so it always shows.'); return; }
+      const before = snapshot(); if (l.show) delete l.show; else l.show = true; commit(before); return;
+    }
     if (rule === 'h' || rule === 'v') {
       const c = conOf(rule, c => c.l === l.id);
       if (c) { removeCon(c.id); return; }
