@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "5200e32", "label": "31.12.2026 22:26"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "25c9c0f", "label": "01.01.2027 17:41"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -742,6 +742,19 @@ function anchorPts() {
   }
   return new Set(Object.keys(best).filter(f => !fixed.has(f)).map(f => best[f]));
 }
+// hvilke regler stopper endringen? Prøver å ta bort én og én, og navngir de som får det til å gå opp
+function blockers(works, skip) {
+  const order = ['eq', 'fix', 'len', 'pdist', 'ppdist', 'ang', 'angle2', 'mid', 'par', 'perp', 'online', 'tan', 'rad'], all = doc.cons, hit = [], t0 = performance.now();
+  for (const c of all.filter(c => order.includes(c.type) && !skip.has(c)).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type))) {
+    if (hit.length === 2 || performance.now() - t0 > 1500) break;
+    doc.cons = all.filter(o => o !== c);
+    if (works()) hit.push(c);
+  }
+  doc.cons = all;
+  const nm = id => lineById(id)?.name;
+  return hit.map(c => c.type === 'eq' ? `${nm(c.l)} has the same length as ${nm(c.l2)}` : c.type === 'fix' ? 'a point with locked position' : c.type === 'len' ? `${nm(c.l)} is locked at ${fmtLen(c.v)}`
+    : c.type === 'mid' ? `a point is held at the middle of ${nm(c.l)}` : c.l ? `a constraint on ${nm(c.l)}` : 'a locked distance or radius');
+}
 // setter alle mål som bruker variabler til det uttrykkene gir nå. Store endringer tas i flere steg, så formen ikke vrenger seg
 function applyVars(before) {
   const tg = [], ex = new Set(), lens = new Set();
@@ -762,12 +775,15 @@ function applyVars(before) {
       for (let i = 1; i <= steps; i++) {
         const prev = savePos();
         for (const t of tg) t.o[t.k] = t.from + (t.to - t.from) * i / steps;
-        if (!solveWithHold(hold, null, [...ex])) return false;
+        if (!solveShape(hold, [...ex]) && !solveWithHold(hold, null, [...ex])) return false;
         for (const id of lens) { const l = lineById(id), v = vec(l), a = prev[l.a], b = prev[l.b]; if ((b.x - a.x) * v.x + (b.y - a.y) * v.y <= 0) return false; }
       }
       return true;
     };
-    if (![1, 6, 30].some(run)) throw new Error('Not possible: that value conflicts with other constraints.');
+    if (![1, 6, 30].some(run)) {
+      const why = blockers(() => { loadPos(pos); return solveShape(hold, [...ex]); }, new Set(tg.map(t => t.o)));
+      throw new Error(why.length ? `Not possible: this is in the way: ${why.join(', or ')}.` : 'Not possible: that value conflicts with other constraints.');
+    }
   }
   commit(before);
 }
@@ -921,13 +937,14 @@ function solve(hold = new Set(), soft = [], prefer = null) {
   const fx = fixedPts(), vset = new Set();
   for (const c of doc.cons) if (c.type !== 'fix') for (const id of consPoints(c)) if (!fx.has(id) && !hold.has(id)) vset.add(id);
   for (const A of doc.arcs) for (const id of [A.a, A.b, A.c]) if (!fx.has(id) && !hold.has(id)) vset.add(id);
-  for (const s of soft) if (!fx.has(s.id)) vset.add(s.id);
+  for (const s of soft) for (const id of s.id ? [s.id] : [s.a, s.b]) if (!fx.has(id) && (s.id || !hold.has(id))) vset.add(id);
   const vars = []; for (const id of vset) vars.push([id, 'x'], [id, 'y']);
   const n = vars.length;
   // punkter utenfor «prefer» koster mer å flytte, så endringen holder seg nær det du rørte
   const S = vars.map(([id]) => !prefer || prefer.has(id) ? 1 : 0.15);
-  const res = () => { const r = conRes(); for (const s of soft) { const p = P(s.id); r.push(s.w * (p.x - s.x), s.w * (p.y - s.y)); } return r; };
+  const res = () => { const r = conRes(); for (const s of soft) { const p = s.id ? P(s.id) : { x: P(s.b).x - P(s.a).x, y: P(s.b).y - P(s.a).y }; r.push(s.w * (p.x - s.x), s.w * (p.y - s.y)); } return r; };
   if (n) {
+    const shape = soft.some(s => s.a);
     let r = res(), err = r.reduce((s, v) => s + v * v, 0), lambda = 1e-4;
     for (let it = 0; it < 80 && maxAbs(r) > 1e-9; it++) {
       const m = r.length, J = new Float64Array(m * n), h = 1e-6;
@@ -946,7 +963,7 @@ function solve(hold = new Set(), soft = [], prefer = null) {
         }
       }
       for (let j = 0; j < n; j++) for (let q = 0; q < j; q++) A[j * n + q] = A[q * n + j];
-      let improved = false;
+      const e0 = err; let improved = false;
       for (let tries = 0; tries < 10; tries++) {
         const M = A.slice(); for (let j = 0; j < n; j++) M[j * n + j] += lambda;
         const dx = gaussSolve(M, Array.from(g, v => -v), n);
@@ -958,10 +975,19 @@ function solve(hold = new Set(), soft = [], prefer = null) {
         vars.forEach(([id, ax], j) => P(id)[ax] = save[j]);
         lambda *= 10;
       }
-      if (!improved) break;
+      if (!improved || (shape && e0 - err < 1e-9 * e0)) break;
     }
   }
   return maxAbs(conRes()) < 1e-3;
+}
+// som solve, men alt som ikke er målsatt prøver å beholde lengde og retning: flyttes midtlinja, blir det som henger på den med
+function solveShape(hold, exempt = []) {
+  const prev = savePos(), keep = (a, b) => ({ a, b, x: P(b).x - P(a).x, y: P(b).y - P(a).y, w: 0.01 });
+  const soft = doc.lines.filter(l => !exempt.includes(l.id)).map(l => keep(l.a, l.b));
+  for (const A of doc.arcs) soft.push(keep(A.c, A.a), keep(A.c, A.b));
+  solve(hold, soft);
+  if (solve(hold) && noFlip(prev, [], exempt)) return true;
+  loadPos(prev); return false;
 }
 function solveWithHold(hold, prefer, exempt = []) {
   const prev = savePos(), ok = () => noFlip(prev, [], exempt);
@@ -969,7 +995,9 @@ function solveWithHold(hold, prefer, exempt = []) {
   loadPos(prev);
   if (prefer && solve(new Set(), [], prefer) && ok()) return true;
   loadPos(prev);
-  return solve() && ok();
+  if (solve() && ok()) return true;
+  loadPos(prev);
+  return solveShape(hold || new Set(), exempt);
 }
 const linePts = (...ids) => { const s = new Set(); for (const id of ids) { const l = lineById(id); if (l) { s.add(l.a); s.add(l.b); } } return s; };
 function nearPts(pids) {
