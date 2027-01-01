@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "25c9c0f", "label": "01.01.2027 17:41"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "040b73f", "label": "01.01.2027 17:47"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -728,13 +728,39 @@ function syncExUnit() {
   for (const [o, ex] of next) o.ex = ex;
   doc.exUnit = to;
 }
+// punkter som ligger oppå et annet punkt eller en strek uten å være koblet til det: [punkt, punkt] og [punkt, strek]
+function touching() {
+  const ids = Object.keys(doc.points), T = 0.06, pp = [], pl = [], solo = new Set(doc.cons.filter(c => c.type === 'online' || c.type === 'mid').map(c => c.p + c.l));
+  const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < T;
+  ids.forEach((a, i) => { for (const b of ids.slice(i + 1)) if (near(P(a), P(b)) && !doc.lines.some(l => (l.a === a && l.b === b) || (l.a === b && l.b === a))) pp.push([a, b]); });
+  for (const l of doc.lines) for (const p of ids) if (p !== l.a && p !== l.b && !solo.has(p + l.id) && !near(P(p), P(l.a)) && !near(P(p), P(l.b)) && projSeg(P(p), P(l.a), P(l.b)).d < T) pl.push([p, l]);
+  return { pp, pl };
+}
+// tekster og piler følger det de peker på når en variabel endrer tegningen
+function moveNotes(pos) {
+  const shift = (p, max) => {
+    let d = max, s = null;
+    const at = (q, a, b, t) => { const e = Math.hypot(q.x - p.x, q.y - p.y); if (e < d - 1e-6) { d = e; const m = (i, k) => P(i)[k] - pos[i][k]; s = { x: m(a, 'x') * (1 - t) + m(b, 'x') * t, y: m(a, 'y') * (1 - t) + m(b, 'y') * t }; } };
+    for (const id in pos) if (doc.points[id]) at(pos[id], id, id, 0);
+    for (const l of doc.lines) { const a = pos[l.a], b = pos[l.b], vx = b.x - a.x, vy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / (vx * vx + vy * vy || 1))); at({ x: a.x + vx * t, y: a.y + vy * t }, l.a, l.b, t); }
+    return s;
+  };
+  for (const n of doc.notes) {
+    const tips = n.tips || [], ss = tips.map(t => shift(t, 3)), hit = ss.filter(Boolean);
+    const s = hit.length ? { x: hit.reduce((v, q) => v + q.x, 0) / hit.length, y: hit.reduce((v, q) => v + q.y, 0) / hit.length } : shift(n, 10);
+    if (!s) continue;
+    tips.forEach((t, i) => { const q = ss[i] || s; t.x += q.x; t.y += q.y; });
+    n.x += s.x; n.y += s.y;
+  }
+}
 // ett punkt i hver sammenhengende del uten låst punkt holdes i ro (nederst til venstre), så delen ikke glir bort
-function anchorPts() {
+function anchorPts(tc) {
   const up = {}, find = x => { while (up[x] !== x) x = up[x]; return x; };
   for (const id in doc.points) up[id] = id;
   const join = ids => ids.forEach(id => { up[find(id)] = find(ids[0]); });
   doc.lines.forEach(l => join([l.a, l.b])); doc.arcs.forEach(A => join([A.a, A.b, A.c]));
   doc.cons.forEach(c => { const ids = consPoints(c); if (ids.length) join(ids); });
+  tc.pp.forEach(join); tc.pl.forEach(([p, l]) => join([p, l.a]));
   const best = {}, fixed = new Set([...fixedPts()].map(find));
   for (const id in doc.points) {
     const f = find(id), p = P(id), b = best[f] && P(best[f]);
@@ -757,7 +783,7 @@ function blockers(works, skip) {
 }
 // setter alle mål som bruker variabler til det uttrykkene gir nå. Store endringer tas i flere steg, så formen ikke vrenger seg
 function applyVars(before) {
-  const tg = [], ex = new Set(), lens = new Set();
+  const tg = [], ex = new Set(), lens = new Set(), was = savePos();
   for (const { o, kind } of exOwners()) {
     const v = evalEx(o.ex, kind).v, isCirc = !o.type;
     const ok = o.type === 'ang' ? v >= 0 && v <= 90 : o.type === 'angle2' ? v > 0 && v < 180 : o.type === 'pdist' || o.type === 'ppdist' ? v >= 0 : v > 0;
@@ -769,22 +795,23 @@ function applyVars(before) {
     if (o.type === 'len') lens.add(o.l);
   }
   if (tg.length) {
-    const pos = savePos(), hold = anchorPts();
+    const pos = savePos(), tc = touching(), hold = anchorPts(tc);
     const run = steps => {
       loadPos(pos);
       for (let i = 1; i <= steps; i++) {
         const prev = savePos();
         for (const t of tg) t.o[t.k] = t.from + (t.to - t.from) * i / steps;
-        if (!solveShape(hold, [...ex]) && !solveWithHold(hold, null, [...ex])) return false;
+        if (!solveShape(hold, [...ex], tc) && !solveWithHold(hold, null, [...ex])) return false;
         for (const id of lens) { const l = lineById(id), v = vec(l), a = prev[l.a], b = prev[l.b]; if ((b.x - a.x) * v.x + (b.y - a.y) * v.y <= 0) return false; }
       }
       return true;
     };
     if (![1, 6, 30].some(run)) {
-      const why = blockers(() => { loadPos(pos); return solveShape(hold, [...ex]); }, new Set(tg.map(t => t.o)));
-      throw new Error(why.length ? `Not possible: this is in the way: ${why.join(', or ')}.` : 'Not possible: that value conflicts with other constraints.');
+      const why = blockers(() => { loadPos(pos); return solveShape(hold, [...ex], tc); }, new Set(tg.map(t => t.o)));
+      throw new Error(why.length ? `Not possible: this is in the way: ${[...new Set(why)].join(', or ')}.` : 'Not possible: that value conflicts with other constraints.');
     }
   }
+  if (tg.length) moveNotes(was);
   commit(before);
 }
 // alle endringer av variabler går her: stemmer ikke alt etterpå, blir tegningen som før
@@ -937,12 +964,12 @@ function solve(hold = new Set(), soft = [], prefer = null) {
   const fx = fixedPts(), vset = new Set();
   for (const c of doc.cons) if (c.type !== 'fix') for (const id of consPoints(c)) if (!fx.has(id) && !hold.has(id)) vset.add(id);
   for (const A of doc.arcs) for (const id of [A.a, A.b, A.c]) if (!fx.has(id) && !hold.has(id)) vset.add(id);
-  for (const s of soft) for (const id of s.id ? [s.id] : [s.a, s.b]) if (!fx.has(id) && (s.id || !hold.has(id))) vset.add(id);
+  for (const s of soft) for (const id of s.id ? [s.id] : s.p ? [s.a, s.b, s.p] : [s.a, s.b]) if (!fx.has(id) && (s.id || !hold.has(id))) vset.add(id);
   const vars = []; for (const id of vset) vars.push([id, 'x'], [id, 'y']);
   const n = vars.length;
   // punkter utenfor «prefer» koster mer å flytte, så endringen holder seg nær det du rørte
   const S = vars.map(([id]) => !prefer || prefer.has(id) ? 1 : 0.15);
-  const res = () => { const r = conRes(); for (const s of soft) { const p = s.id ? P(s.id) : { x: P(s.b).x - P(s.a).x, y: P(s.b).y - P(s.a).y }; r.push(s.w * (p.x - s.x), s.w * (p.y - s.y)); } return r; };
+  const res = () => { const r = conRes(); for (const s of soft) { if (s.p) { const a = P(s.a), b = P(s.b), p = P(s.p); r.push(s.w * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1)); continue; } const p = s.id ? P(s.id) : { x: P(s.b).x - P(s.a).x, y: P(s.b).y - P(s.a).y }; r.push(s.w * (p.x - s.x), s.w * (p.y - s.y)); } return r; };
   if (n) {
     const shape = soft.some(s => s.a);
     let r = res(), err = r.reduce((s, v) => s + v * v, 0), lambda = 1e-4;
@@ -981,10 +1008,11 @@ function solve(hold = new Set(), soft = [], prefer = null) {
   return maxAbs(conRes()) < 1e-3;
 }
 // som solve, men alt som ikke er målsatt prøver å beholde lengde og retning: flyttes midtlinja, blir det som henger på den med
-function solveShape(hold, exempt = []) {
+function solveShape(hold, exempt = [], tc = null) {
   const prev = savePos(), keep = (a, b) => ({ a, b, x: P(b).x - P(a).x, y: P(b).y - P(a).y, w: 0.01 });
   const soft = doc.lines.filter(l => !exempt.includes(l.id)).map(l => keep(l.a, l.b));
   for (const A of doc.arcs) soft.push(keep(A.c, A.a), keep(A.c, A.b));
+  if (tc) { for (const [a, b] of tc.pp) soft.push({ ...keep(a, b), x: 0, y: 0, w: 0.05 }); for (const [p, l] of tc.pl) soft.push({ a: l.a, b: l.b, p, w: 0.05 }); }
   solve(hold, soft);
   if (solve(hold) && noFlip(prev, [], exempt)) return true;
   loadPos(prev); return false;
