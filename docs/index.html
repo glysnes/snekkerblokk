@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>body{margin:0}</style>
-<script>window.SNEKKERBLOKK_VERSION = {"id": "040b73f", "label": "01.01.2027 17:47"};</script>
+<script>window.SNEKKERBLOKK_VERSION = {"id": "72ad5fa", "label": "02.01.2027 03:52"};</script>
 <meta charset="utf-8">
 <title>Snekkerblokk</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -427,6 +427,7 @@ table.cut tfoot td{border:0;padding-top:10px;color:var(--chrome-muted)}
     <div class="row"><strong>How to use Snekkerblokk</strong><button class="ctl" type="button" id="helpClose">Close</button></div>
     <div class="help-scroll">
         <p class="hint"><b>Pencil mode:</b> the Pencil draws, your finger moves things. It turns on by itself the first time you use Apple Pencil, and can be turned off under Settings. Your finger drags points, dimensions and the handle on arcs in every tool. On empty paper it moves the sheet, and two fingers zoom. A tap with your finger does the same as a tap with the Pencil in every tool, and the number pad and keyboard work with both. Whole lines and circles are moved with <b>Move</b>.</p>
+        <p class="hint"><b>Right angles:</b> when a line is almost square to the line it starts from or ends on, it jumps to exactly 90° and a small green corner shows. It does the same for horizontal and vertical. Need an angle close to 90°? Draw the line, then tap the angle and type it.</p>
         <p class="hint"><b>Shapes:</b> Rectangle, Circle and Arc are drawn by dragging with the Pencil. An arc is dragged from end to end and gets a standard curve. Drag the handle in the middle of the arc with Move to adjust it by eye.</p>
         <p class="hint"><b>Guides:</b> any line, circle or arc can be a guide. Select it and tap <b>Guide</b> in the panel, or press X. Guides are dashed and left out of the parts list. Tap <b>Show length</b> to keep the length of a guide line visible. Use them to anchor things, for example the centre of a circle. The Pencil snaps to the middle of a line when you see “mid”.</p>
         <p class="hint"><b>Trim:</b> tap the piece that sticks out, and it is trimmed at the nearest crossing with a line, circle or arc. The line gets new end points and correct dimensions. A circle becomes an arc. You can drag the Pencil across several pieces.</p>
@@ -1258,6 +1259,49 @@ function attachSnap(pid, s) {
   doc.cons = [...old.filter(c => !on(c)), { id: uid(), type: s.kind === 'mid' ? 'mid' : 'online', p: pid, l: s.lid }];
   if (!solveWithHold(linePts(s.lid), new Set([pid]))) { doc.cons = old; loadPos(prev); }
 }
+// Rett vinkel: er streken fra s nesten vinkelrett på en strek den starter eller ender på, legges enden nøyaktig der den blir 90°.
+// Ellers gjelder det samme for vannrett og loddrett. e er enden slik snapPos fant den, w der pennen faktisk er
+const SQ_DEG = 3, SQ_PX = 26;
+const unitDir = l => { const v = vec(l), n = Math.hypot(v.x, v.y) || 1; return { x: v.x / n, y: v.y / n }; };
+const startLines = s => s.pid ? doc.lines.filter(l => (l.a === s.pid || l.b === s.pid) && !isStub(l)) : s.lid ? [lineById(s.lid)] : [];
+function squareEnd(s, e, w, skip) {
+  const wx = w.x - s.x, wy = w.y - s.y, len = Math.hypot(wx, wy);
+  if (len * k() < 15 || e.kind === 'point' || e.kind === 'mid') return e;
+  const turn = l => { const u = unitDir(l); return { x: -u.y, y: u.x, l }; };
+  const near = d => { const dot = d.x * wx + d.y * wy, off = Math.abs(d.x * wy - d.y * wx); return Math.atan2(off, Math.abs(dot)) * DEG < SQ_DEG && off * k() < SQ_PX ? { ...d, t: dot } : null; };
+  const on = lid => lid && lineById(lid), starts = startLines(s).filter(l => l.id !== skip);
+  const place = end => {
+    for (const d0 of [...(end ? [turn(end)] : []), ...starts.map(turn), { x: 1, y: 0 }, { x: 0, y: 1 }]) {
+      const d = near(d0); if (!d) continue;
+      if (end) { // enden skal bli liggende på streken: der retningen krysser den
+        const a = P(end.a), v = vec(end), den = d.x * v.y - d.y * v.x; if (Math.abs(den) < 1e-9) continue;
+        const t = ((a.x - s.x) * v.y - (a.y - s.y) * v.x) / den, u = ((a.x - s.x) * d.y - (a.y - s.y) * d.x) / den, p = { x: s.x + d.x * t, y: s.y + d.y * t };
+        if (u < 0.001 || u > 0.999 || Math.hypot(p.x - w.x, p.y - w.y) * k() > SQ_PX) continue;
+        return { ...p, kind: 'line', lid: end.id, sq: d.l && d.l.id };
+      }
+      const t = d.l || e.kind !== 'grid' ? toStep(d.t, freeStep()) : d.x * (e.x - s.x) + d.y * (e.y - s.y);
+      if (Math.abs(t) < 1e-6) continue;
+      return { x: s.x + d.x * t, y: s.y + d.y * t, kind: e.kind, sq: d.l && d.l.id };
+    }
+    return null;
+  };
+  if (e.kind === 'line') return place(on(e.lid)) || e;
+  const q = place(null); if (!q) return e;
+  // havnet enden nå nesten på en strek, legges den helt på
+  for (const l of doc.lines) { if (l.id === skip || starts.includes(l)) continue; const o = projSeg(q, P(l.a), P(l.b)); if (o.t > 0.02 && o.t < 0.98 && o.d < Math.min(hitR() / k() * 0.7, 0.3)) return place(l) || q; }
+  return q;
+}
+// strekene en ny strek står nøyaktig vinkelrett på, i starten og i enden (for hjørnemerket)
+function squareMarks(s, e) {
+  const n = Math.hypot(e.x - s.x, e.y - s.y), out = []; if (n * k() < 15) return out;
+  const d = { x: (e.x - s.x) / n, y: (e.y - s.y) / n };
+  for (const [p, q, sg] of [[s, startLines(s), 1], [e, startLines(e), -1]]) for (const l of q) {
+    const u = unitDir(l); if (Math.abs(u.x * d.x + u.y * d.y) > 1e-5) continue;
+    const o = P(l.b), f = Math.hypot(o.x - p.x, o.y - p.y) * k() > 15 ? 1 : -1;
+    out.push({ p, u: { x: u.x * f, y: u.y * f }, v: { x: d.x * sg, y: d.y * sg } }); break;
+  }
+  return out;
+}
 function snapPos(w, opt = {}) {
   const r = hitR() / k();
   let best = null, bd = r;
@@ -1575,7 +1619,10 @@ function render(target = ctx, W0, H0, opts = {}) {
         g.beginPath(); g.arc(c.x, c.y, r, -angUp(at.c, p), -angUp(at.c, q), true); g.stroke();
         txt = 'spenn ' + fmtLen(L);
       }
-    } else line(g, a, b);
+    } else {
+      line(g, a, b); g.setLineDash([]);
+      for (const { p, u, v } of squareMarks(S0, S1)) { const c = toS(p), q = 13; g.beginPath(); g.moveTo(c.x + u.x * q, c.y + u.y * q); g.lineTo(c.x + (u.x + v.x) * q, c.y + (u.y + v.y) * q); g.lineTo(c.x + v.x * q, c.y + v.y * q); g.stroke(); }
+    }
     g.setLineDash([]);
     g.font = FONT; const w = g.measureText(txt).width + 10;
     drawParts(g, b.x + 16 + w / 2, b.y - 22, 0, [{ text: txt, color: C.select }]);
@@ -3109,7 +3156,10 @@ canvas.addEventListener('pointermove', e => {
       if (Math.hypot(o.x, o.y) * k() < 8) delete doc.labelOffs[action.key]; else doc.labelOffs[action.key] = o;
       requestRender(); break;
     }
-    case 'line': action.end = snapPos(w, { from: [action.start] }); requestRender(); break;
+    case 'line': {
+      const e1 = snapPos(w, { from: [action.start] });
+      action.end = action.shape === 'line' || action.shape === 'aux' ? squareEnd(action.start, e1, w) : e1; requestRender(); break;
+    }
     case 'noteNew': action.w1 = w; requestRender(); break;
     case 'noteGrab': {
       if (!action.moved && Math.hypot(sp.x - action.s0.x, sp.y - action.s0.y) < 6) break;
@@ -3128,8 +3178,9 @@ canvas.addEventListener('pointermove', e => {
     case 'trim': trimAt(sp); break;
     case 'dragPoint': {
       if (isFixed(action.pid)) break;
-      const from = doc.lines.filter(l => l.a === action.pid || l.b === action.pid).map(l => otherEnd(l, action.pid));
-      const s = snapPos(w, { exclude: action.pid, from });
+      const own = doc.lines.filter(l => l.a === action.pid || l.b === action.pid), from = own.map(l => otherEnd(l, action.pid));
+      let s = snapPos(w, { exclude: action.pid, from });
+      if (own.length === 1) s = squareEnd({ ...from[0], pid: own[0].a === action.pid ? own[0].b : own[0].a }, s, w, own[0].id);
       action.target = s.pid || null;
       dragPoints([{ id: action.pid, x: s.x, y: s.y }]);
       action.snaps = s.pid ? [{ pid: action.pid, s }] : landed(action.pid, s) ? [{ pid: action.pid, s }] : [];
@@ -3252,6 +3303,7 @@ function endPointer(e) {
           const A = P(pa), B = P(pb);
           if (Math.abs(A.y - B.y) < 1e-6) doc.cons.push({ id: uid(), type: 'h', l: l.id });
           else if (Math.abs(A.x - B.x) < 1e-6) doc.cons.push({ id: uid(), type: 'v', l: l.id });
+          else if (a.end.sq && lineById(a.end.sq)) doc.cons.push({ id: uid(), type: 'perp', l: l.id, l2: a.end.sq });
         }
         if (a.start.kind === 'line') doc.cons.push({ id: uid(), type: 'online', p: pa, l: a.start.lid });
         if (a.end.kind === 'line') doc.cons.push({ id: uid(), type: 'online', p: pb, l: a.end.lid });
